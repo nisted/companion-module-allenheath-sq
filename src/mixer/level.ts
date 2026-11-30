@@ -112,7 +112,10 @@ export function nrpnDataFromLevel(level: Level, faderLaw: FaderLaw): [number, nu
 			} else if (0 < level) {
 				candidateVC = 115 - (5 - level) * 4
 			} else if (-5 < level) {
-				candidateVC = 99 + (0 - level) * 5
+				// The inverse of `levelFromNRPNData`'s `vc > 79` band, where each
+				// dB below 0 is five steps below 99.  (This used to add rather
+				// than subtract, sending -5 to 0 dB 15 to 38 steps too high.)
+				candidateVC = 99 + level * 5
 			} else if (-10 < level) {
 				candidateVC = 79 + (5 + level) * 4
 			} else if (-40 < level) {
