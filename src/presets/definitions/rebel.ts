@@ -29,9 +29,16 @@ export const ProcessingSwitchPresetId = (id: AHParamId): string => `processing-s
 export const ProcessingRotaryPresetId = (id: AHParamId): string => `processing-rotary-${id}`
 export const SelectedChannelPresetId = 'processing-selected'
 
-/** The custom variable the Grid fader for a slot is linked to (on the Grid surface's settings page) */
-function gridFaderVariable(slot: number): string {
-	return `custom:grid_fader_${slot}_midi_value`
+/**
+ * An expression reading the custom variable the Grid fader for a slot is
+ * linked to (`custom:grid_fader_N_midi_value`, on the Grid surface's settings
+ * page).  The name is split and joined inside `parseVariables()` because
+ * Companion turns a plain `$(custom:...)` in a module's preset into
+ * `$(<connection>:...)` when the preset is dropped on a button (found on
+ * grid.2, 27 Nov).
+ */
+function gridFaderValueExpression(slot: number): string {
+	return `parseVariables("$(cus" + "tom:grid_fader_${slot}_midi_value)")`
 }
 
 /** Short names for button text */
@@ -78,17 +85,20 @@ function slotSelectPreset(label: string, slot: number): Simple {
 	} as Simple
 }
 
-/** A Grid fader driving a slot's channel in its mix, with pickup and the pickup LED */
+/**
+ * A Grid fader driving a slot's channel in its mix, with pickup and the pickup
+ * LED.  The Grid slot dropdown gives the channel and mix; the fader value is
+ * read from the slot's custom variable on each rotate.  The LED's fader value
+ * is left blank, so it uses the value the action last had.
+ */
 function slotFaderPreset(label: string, slot: number): Simple {
-	const channel = expr(`$(${label}:grid${slot}_channel)`)
-	const mix = expr(`$(${label}:grid${slot}_mix)`)
-	const fader = expr(`$(${gridFaderVariable(slot)})`)
 	const level = {
 		actionId: 'chlev_to_mix_value' as const,
 		options: {
-			source: channel,
-			sink: mix,
-			value: fader,
+			gridSlot: v(slot),
+			source: v(1),
+			sink: v('LR'),
+			value: expr(gridFaderValueExpression(slot)),
 			valueType: v('position'),
 			pickup: v(true),
 			pickupBand: v(DEFAULT_BAND),
@@ -98,7 +108,7 @@ function slotFaderPreset(label: string, slot: number): Simple {
 		},
 	}
 	const looks = Object.fromEntries(Object.entries(pickupLookDefaultValues()).map(([id, value]) => [id, v(value)]))
-	const text = `$(${label}:grid${slot}_channel_label)\\n$(${label}:grid${slot}_mix_label)\\n$(local:level) dB`
+	const text = `$(${label}:grid${slot}_channel_label)\\n$(${label}:grid${slot}_mix_label)\\n$(${label}:grid${slot}_level) dB`
 	return {
 		type: 'simple',
 		name: `Grid slot ${slot}: fader`,
@@ -107,15 +117,14 @@ function slotFaderPreset(label: string, slot: number): Simple {
 		feedbacks: [
 			{
 				feedbackId: 'fader_pickup_led',
-				options: { inputChannel: channel, mix, value: fader, trackingBrightness: v(true), ...looks },
-			},
-		],
-		localVariables: [
-			{
-				variableName: 'level',
-				variableType: 'feedback',
-				feedbackId: 'input_level_in_mix',
-				options: { inputChannel: channel, mix },
+				options: {
+					gridSlot: v(slot),
+					inputChannel: v(1),
+					mix: v('LR'),
+					value: v(''),
+					trackingBrightness: v(true),
+					...looks,
+				},
 			},
 		],
 	} as Simple

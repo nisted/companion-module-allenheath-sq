@@ -39,7 +39,7 @@ export const DEFAULT_BAND = 3
 export const DEFAULT_DWELL_MS = 1000
 export const DEFAULT_FLASH_MS = 250
 export const DEFAULT_RELEASE_BAND = 6
-export const DEFAULT_RELEASE_MS = 0
+export const DEFAULT_RELEASE_MS = 1000
 /** A release band this wide never releases */
 export const NEVER_RELEASE_BAND = 127
 

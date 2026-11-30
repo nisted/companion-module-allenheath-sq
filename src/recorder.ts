@@ -4,6 +4,7 @@ import type { InputOutputType, Model } from './mixer/model.js'
 import { calculateMuteNRPN } from './mixer/nrpn/mute.js'
 import type { NRPN } from './mixer/nrpn/nrpn.js'
 import { LevelNRPNCalculator } from './mixer/nrpn/source-to-sink.js'
+import { DEFAULT_RELEASE_MS } from './pickup.js'
 import { LR, LRStrip, MuteOperation } from './types.js'
 import { zeroIndexedNumber } from './utils/indexed.js'
 
@@ -72,6 +73,7 @@ export class DeskRecorder {
 			{
 				actionId: 'chlev_to_mix_value',
 				options: {
+					gridSlot: 'none',
 					source: target.source,
 					sink: target.sink,
 					value: level === '-inf' ? '-inf' : String(Math.round(level * 10) / 10),
@@ -80,7 +82,7 @@ export class DeskRecorder {
 					pickupBand: 3,
 					pickupDwell: 1000,
 					pickupReleaseBand: 6,
-					pickupReleaseTime: 0,
+					pickupReleaseTime: DEFAULT_RELEASE_MS,
 				},
 			},
 			`level:${nrpn}`,

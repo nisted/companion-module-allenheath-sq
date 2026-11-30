@@ -14,6 +14,14 @@ export const GridLevelActionId = {
 
 export type GridLevelActionId = (typeof GridLevelActionId)[keyof typeof GridLevelActionId]
 
+/**
+ * Which Grid slot gives the channel and mix: a slot number, or
+ * `GridSlotNone` to use the Input channel and Mix fields (the default, and
+ * what every action from before grid.3 is upgraded to).
+ */
+export const GridSlotChoiceOptionId = 'gridSlot'
+export const GridSlotNone = 'none'
+
 export const GridValueOptionId = 'value'
 export const GridValueTypeOptionId = 'valueType'
 export const GridPickupOptionId = 'pickup'
@@ -33,6 +41,7 @@ type GridValueType = 'position' | 'db'
 type LenientNumber = number | string
 
 type GridLevelFromValueOptions = {
+	[GridSlotChoiceOptionId]: number | typeof GridSlotNone
 	/** A channel number from the list, or typed / from an expression ('16', 'CH 16') */
 	[LevelSetSourceOptionId]: number | string
 	/** LR or a mix number from the list, or typed / from an expression ('LR', '3', 'Mix 3') */

@@ -14,15 +14,16 @@ import {
 } from '../actions/schemas/grid-level.js'
 import { LevelSetSinkOptionId, LevelSetSourceOptionId } from '../actions/schemas/level.js'
 import { GridFeedbackId, GridFeedbackInputChannelOptionId, GridFeedbackMixOptionId } from '../feedbacks/schemas/grid.js'
-import {
-	DEFAULT_BAND,
-	DEFAULT_DWELL_MS,
-	DEFAULT_FLASH_MS,
-	DEFAULT_RELEASE_BAND,
-	DEFAULT_RELEASE_MS,
-} from '../pickup.js'
+import { DEFAULT_BAND, DEFAULT_DWELL_MS, DEFAULT_FLASH_MS, DEFAULT_RELEASE_BAND } from '../pickup.js'
 import { LR } from '../types.js'
 import type { OldCompanionMigrationAction, OldCompanionMigrationFeedback } from './types.js'
+
+/**
+ * The release time older Grid versions used when the field was blank (straight
+ * away).  Kept for upgrades, so old buttons behave as they did; new actions
+ * default to `DEFAULT_RELEASE_MS`.
+ */
+const LEGACY_RELEASE_MS = 0
 
 /*
  * Upgrades for the Grid additions (Nige's fork, 3.1.1-grid.N -> 4.0.0-rc1-grid.N).
@@ -164,7 +165,7 @@ export function tryUpgradeGridActionTo4(action: CompanionMigrationAction): boole
 	numberFromText(options, GridPickupBandOptionId, DEFAULT_BAND)
 	numberFromText(options, GridPickupDwellOptionId, DEFAULT_DWELL_MS)
 	numberFromText(options, GridPickupReleaseBandOptionId, DEFAULT_RELEASE_BAND)
-	numberFromText(options, GridPickupReleaseTimeOptionId, DEFAULT_RELEASE_MS)
+	numberFromText(options, GridPickupReleaseTimeOptionId, LEGACY_RELEASE_MS)
 	return true
 }
 

@@ -30,6 +30,8 @@ import {
 	GridPickupOptionId,
 	GridPickupReleaseBandOptionId,
 	GridPickupReleaseTimeOptionId,
+	GridSlotChoiceOptionId,
+	GridSlotNone,
 	GridValueOptionId,
 	GridValueTypeOptionId,
 } from './schemas/grid-level.js'
@@ -101,6 +103,58 @@ export function gridMixOption<Id extends string>(
 			'Pick from the list, type LR or a mix number, or flip the field to an expression, e.g. $(custom:grid_mix).',
 		expressionDescription: `LR, or a mix number 1 to ${mixesAndLR.length - 1} (Mix 3 and Aux 3 work too).`,
 	}
+}
+
+/**
+ * The Grid slot option for the Grid action and the pickup LED: "None" (use
+ * the Input channel and Mix fields) or one of the module's slots, which then
+ * gives the channel and mix.  It shows and hides those fields, so it can't
+ * take an expression (Companion's rule for show/hide fields).
+ */
+export function gridSlotChoiceOption<Id extends string>(id: Id, instance: sqInstance): CompanionInputFieldDropdown<Id> {
+	const slots = instance.rebel?.slotCount() ?? 0
+	const choices: DropdownChoice[] = [{ id: GridSlotNone, label: 'None: use the channel and mix fields' }]
+	for (let n = 1; n <= slots; n++) choices.push({ id: n, label: `Grid slot ${n}` })
+	return {
+		type: 'dropdown',
+		label: 'Grid slot',
+		id,
+		default: GridSlotNone,
+		choices,
+		disableAutoExpression: true,
+		tooltip:
+			"A Grid slot sets the channel and mix (change the slot with the Grid slot actions or the slot rotary preset). None: use the Input channel and Mix fields below. The fader value isn't part of the slot.",
+	}
+}
+
+/** Show a channel or mix field only while the Grid slot is "None" */
+export function onlyWithoutSlot(slotOptionId: string): string {
+	return `$(options:${slotOptionId}) == '${GridSlotNone}'`
+}
+
+/**
+ * The channel and mix to use: from the Grid slot if one is picked, otherwise
+ * the fields.  A slot that no longer exists (the number of slots was lowered)
+ * is logged once and gives nulls.
+ */
+export function slotOrFields(
+	instance: sqInstance,
+	slotOption: JsonValue | undefined,
+	channelOption: JsonValue | undefined,
+	mixOption: JsonValue | undefined,
+): { channel: JsonValue | undefined; mix: JsonValue | undefined } {
+	const slotText = optionText(slotOption)
+	if (slotText === '' || slotText === GridSlotNone) return { channel: channelOption, mix: mixOption }
+	const slot = instance.rebel?.slot(Number(slotText))
+	if (slot === undefined) {
+		const msg = `Grid slot "${slotText}" doesn't exist (there are ${instance.rebel?.slotCount() ?? 0}), so it was left alone`
+		if (!reportedBad.has(msg)) {
+			reportedBad.add(msg)
+			instance.log('warn', msg)
+		}
+		return { channel: null, mix: null }
+	}
+	return { channel: slot.channel, mix: slot.mix }
 }
 
 const reportedBad = new Set<string>()
@@ -215,8 +269,15 @@ export function gridLevelActions(
 			name: 'Fader channel level to mix (from value/variable)',
 			description: 'Sets the level from a number or a variable, e.g. an Intech Grid fader value',
 			options: [
-				gridInputChannelOption(LevelSetSourceOptionId, instance, model),
-				gridMixOption(LevelSetSinkOptionId, instance, mixesAndLR),
+				gridSlotChoiceOption(GridSlotChoiceOptionId, instance),
+				{
+					...gridInputChannelOption(LevelSetSourceOptionId, instance, model),
+					isVisibleExpression: onlyWithoutSlot(GridSlotChoiceOptionId),
+				},
+				{
+					...gridMixOption(LevelSetSinkOptionId, instance, mixesAndLR),
+					isVisibleExpression: onlyWithoutSlot(GridSlotChoiceOptionId),
+				},
 				{
 					type: 'textinput',
 					label: 'Value',
@@ -224,7 +285,7 @@ export function gridLevelActions(
 					default: '',
 					useVariables: true,
 					tooltip:
-						"The number to set. Usually a variable, e.g. $(custom:grid_fader_1_midi_value). If it isn't a number, it's ignored and logged.",
+						"The number to set. Usually a variable, e.g. $(custom:grid_fader_1_midi_value). If it isn't a number, it's ignored and logged. Not set by the Grid slot.",
 				},
 				{
 					type: 'dropdown',
@@ -277,11 +338,20 @@ export function gridLevelActions(
 					DEFAULT_RELEASE_MS,
 					0,
 					60000,
-					'How long the desk has to stay outside the release band before it lets go. 0 = straight away.',
+					`How long the desk has to stay outside the release band before it lets go. 0 = straight away. Default ${DEFAULT_RELEASE_MS}.`,
 				),
 			],
 			callback: async ({ options }) => {
-				const nrpn = gridLevelNRPN(instance, model, options[LevelSetSourceOptionId], options[LevelSetSinkOptionId])
+				const { channel, mix } = slotOrFields(
+					instance,
+					options[GridSlotChoiceOptionId],
+					options[LevelSetSourceOptionId],
+					options[LevelSetSinkOptionId],
+				)
+				if (channel === null || mix === null) {
+					return
+				}
+				const nrpn = gridLevelNRPN(instance, model, channel, mix)
 				if (nrpn === null) {
 					return
 				}

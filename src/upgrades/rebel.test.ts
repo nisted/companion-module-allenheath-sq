@@ -1,6 +1,11 @@
 import type { CompanionMigrationAction, CompanionMigrationFeedback } from '@companion-module/base'
 import { describe, expect, test } from 'vitest'
-import { tryFillConnectionSetOptions, tryUpgradeGridLedLooks } from './rebel.js'
+import {
+	tryAddGridSlotToLevelAction,
+	tryAddGridSlotToPickupLed,
+	tryFillConnectionSetOptions,
+	tryUpgradeGridLedLooks,
+} from './rebel.js'
 
 const v = (value: unknown) => ({ isExpression: false, value }) as never
 
@@ -74,5 +79,43 @@ describe('SQ Rebel grid.2 upgrades', () => {
 		expect(feedback.options.atTargetEffect).toEqual(v('flash'))
 		expect(feedback.options.atTargetUnderneath).toEqual(v(true))
 		expect(feedback.options.offColour).toBeUndefined()
+	})
+})
+
+describe('SQ Rebel grid.3 upgrades', () => {
+	test('existing level actions get Grid slot "None" and keep their fields', () => {
+		const action = {
+			id: 'a',
+			controlId: 'c',
+			actionId: 'chlev_to_mix_value',
+			options: { source: v(3), sink: v('LR') },
+		} as unknown as CompanionMigrationAction
+		expect(tryAddGridSlotToLevelAction(action)).toBe(true)
+		expect(action.options.gridSlot).toEqual(v('none'))
+		expect(action.options.source).toEqual(v(3))
+		expect(tryAddGridSlotToLevelAction(action)).toBe(false)
+	})
+
+	test('other actions are left alone', () => {
+		const action = {
+			id: 'a',
+			controlId: 'c',
+			actionId: 'mute_input',
+			options: {},
+		} as unknown as CompanionMigrationAction
+		expect(tryAddGridSlotToLevelAction(action)).toBe(false)
+		expect(action.options.gridSlot).toBeUndefined()
+	})
+
+	test('existing pickup LEDs get Grid slot "None"', () => {
+		const feedback = {
+			id: 'f',
+			controlId: 'c',
+			feedbackId: 'fader_pickup_led',
+			options: { inputChannel: v(1), mix: v('LR') },
+		} as unknown as CompanionMigrationFeedback
+		expect(tryAddGridSlotToPickupLed(feedback)).toBe(true)
+		expect(feedback.options.gridSlot).toEqual(v('none'))
+		expect(tryAddGridSlotToPickupLed(feedback)).toBe(false)
 	})
 })

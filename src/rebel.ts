@@ -1,10 +1,12 @@
 import type { CompanionVariableDefinitions, CompanionVariableValue } from '@companion-module/base'
+import { gridLevelNRPN } from './actions/grid-level.js'
 import { AHLink, type AHLinkStatus } from './ahlink/link.js'
 import { type AHParamId, AHParamIds, AHParams } from './ahlink/params.js'
 import { getAHControl, getAHLink, getGridSlots, type Host } from './config.js'
 import { type GridSlot, readSlots, type SlotMix, stepChannel, stepMix } from './grid-slots.js'
 import type { sqInstance } from './instance.js'
 import type { Model } from './mixer/model.js'
+import { levelKey, pickupFor } from './pickup.js'
 import { LR } from './types.js'
 import type { SQVariables } from './variables/manifest.js'
 
@@ -222,6 +224,7 @@ export class Rebel {
 
 	#slotChanged(): void {
 		this.#publish()
+		this.#instance.checkFeedbacks('fader_pickup_led')
 		clearTimeout(this.#saveTimer)
 		this.#saveTimer = setTimeout(() => {
 			this.#saveTimer = undefined
@@ -309,6 +312,7 @@ export class Rebel {
 			defs[`grid${n}_mix`] = { name: `Grid slot ${n}: mix (LR or a number)` }
 			defs[`grid${n}_mix_label`] = { name: `Grid slot ${n}: mix, e.g. Mix 3` }
 			defs[`grid${n}_follow`] = { name: `Grid slot ${n}: follows the desk's selected channel` }
+			defs[`grid${n}_level`] = { name: `Grid slot ${n}: desk level in dB (-inf when off)` }
 		}
 		return defs as unknown as CompanionVariableDefinitions<SQVariables>
 	}
@@ -341,7 +345,12 @@ export class Rebel {
 			values.set(`grid${n}_mix_label`, slot.mix === LR ? (this.lrName() ?? 'LR') : `Mix ${slot.mix}`)
 			values.set(`grid${n}_follow`, slot.follow)
 		})
+		this.#slotLevels(values)
 
+		this.#send(values)
+	}
+
+	#send(values: Map<string, CompanionVariableValue>): void {
 		const changed: Record<string, CompanionVariableValue> = {}
 		let any = false
 		for (const [id, value] of values) {
@@ -351,6 +360,22 @@ export class Rebel {
 			any = true
 		}
 		if (any) this.#instance.setVariableValues(changed as unknown as Partial<SQVariables>)
+	}
+
+	/** Each slot's desk level, from the level variable of its channel and mix */
+	#slotLevels(values: Map<string, CompanionVariableValue>): void {
+		this.#slots.forEach((slot, i) => {
+			const nrpn = gridLevelNRPN(this.#instance, this.#model, slot.channel, slot.mix)
+			const level = nrpn === null ? undefined : pickupFor(this.#instance).deskLevel(levelKey(nrpn))
+			values.set(`grid${i + 1}_level`, level ?? '')
+		})
+	}
+
+	/** Send the slot levels that changed (called whenever the desk reports a level) */
+	publishSlotLevels(): void {
+		const values = new Map<string, CompanionVariableValue>()
+		this.#slotLevels(values)
+		this.#send(values)
 	}
 
 	/** Send every variable again (after the definitions are set) */

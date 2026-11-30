@@ -142,3 +142,23 @@ export function tryUpgradeGridLedLooks(feedback: CompanionMigrationFeedback): bo
 
 	return false
 }
+
+/*
+ * Upgrades for SQ Rebel 4.0.0-rc1-grid.3: the Grid slot dropdown on the level
+ * action and the pickup LED.  Existing ones get "None", so they keep using
+ * their channel and mix fields exactly as before.
+ */
+
+/** The level action gets a Grid slot of "None" */
+export function tryAddGridSlotToLevelAction(action: CompanionMigrationAction): boolean {
+	if (action.actionId !== 'chlev_to_mix_value' || action.options.gridSlot !== undefined) return false
+	action.options.gridSlot = value('none')
+	return true
+}
+
+/** The pickup LED gets a Grid slot of "None" */
+export function tryAddGridSlotToPickupLed(feedback: CompanionMigrationFeedback): boolean {
+	if (feedback.feedbackId !== GridFeedbackId.PickupLed || feedback.options.gridSlot !== undefined) return false
+	feedback.options.gridSlot = value('none')
+	return true
+}

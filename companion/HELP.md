@@ -138,6 +138,14 @@ Created by referring to all controls in the "SQ Midi Protocol Issue 3 - Firmware
 
 Current version: 4.0.0-rc1-grid.2 (the official 4.0.0-rc1, plus the SQ Rebel additions below)
 
+New in 4.0.0-rc1-grid.3
+
+- **Grid slot** on the Grid fader action and the pickup LED: pick a slot and it uses that slot's channel and mix (the channel and mix fields hide). "None" uses the fields, as before
+- `$(SQ:gridN_level)`: each Grid slot's desk level in dB
+- The fader presets use the Grid slot setting and read the fader value with an expression, so dropping one no longer turns `custom:` into `SQ:`
+- Release time now defaults to 1000 ms (existing buttons keep what they had)
+- Fixed: with the Audio Taper fader law, levels between -5 dB and 0 dB were sent wrong, so a pickup fader let go at about -3 dB. Also wrong in the official module
+
 New in 4.0.0-rc1-grid.2
 
 - Grid presets: a rotary that picks a channel and a mix, a fader with pickup and its LED, and a follow-the-selected-channel button, for each Grid slot
@@ -224,7 +232,7 @@ Look in **Presets > Intech Grid: slots**. Each Grid slot (see below) has three:
 
 Two things to set up on the Grid surface's settings page, once:
 
-1. Link each Grid fader's value variable to a custom variable called `grid_fader_N_midi_value`, where N is the slot number (so fader 1 is `custom:grid_fader_1_midi_value`). The fader preset reads that.
+1. Link each Grid fader's value variable to a custom variable called `grid_fader_N_midi_value`, where N is the slot number (so fader 1 is `custom:grid_fader_1_midi_value`). The fader preset reads that, with the expression `parseVariables("$(custom:grid_fader_1_midi_value)")` (written in two halves, so Companion leaves it alone when the preset's dropped).
 2. Set **Fader value update interval (ms)** to `0`, and **Fader/pot movement per rotate step** to `1`. The fader preset runs on every rotate step, and reads the value as it does, so the value has to be there first.
 
 Prefer a trigger instead? That still works: see "Setting it up with a trigger" below.
@@ -238,6 +246,7 @@ Variables for each slot, e.g. for slot 1:
 - `$(SQ:grid1_channel)`: the channel number. `$(SQ:grid1_channel_name)`: its name from the desk. `$(SQ:grid1_channel_label)`: both, e.g. `CH 3 Kick`.
 - `$(SQ:grid1_mix)`: `LR` or the mix number. `$(SQ:grid1_mix_label)`: e.g. `Mix 3`.
 - `$(SQ:grid1_follow)`: true while it follows the selected channel.
+- `$(SQ:grid1_level)`: the slot's level on the desk in dB (`-inf` when it's all the way down; blank until the desk has reported it).
 
 Actions:
 
@@ -253,6 +262,7 @@ Sets an input channel's level in a mix (or LR) from a number or a variable, rath
 
 Options:
 
+- **Grid slot**: "None: use the channel and mix fields" (the default), or a Grid slot. With a slot picked, the action uses that slot's channel and mix, follows it when the slot changes, and the two fields below are hidden.
 - **Input channel**: a list of the desk's channels, with their names when the A&H remote link has them. Default `CH 1`. You can type a number instead (`16`, or `CH 16`), or flip the field to an expression, e.g. `$(custom:grid_ch)` or `$(SQ:grid1_channel)`.
 - **Mix**: a list (LR, Mix 1 and so on). Default `LR`. You can type `LR` or a mix number (`Mix 3` and `Aux 3` work too), or flip it to an expression, e.g. `$(SQ:grid1_mix)`.
 - **Value**: the number to set. Usually a variable, e.g. `$(custom:grid_fader_1_midi_value)`. Blank by default. If it isn't a number, it's ignored and logged.
@@ -266,7 +276,7 @@ With pickup mode on, four more options appear. Each is a number, or an expressio
 - **Catch band (± fader steps, of 127)**: how close to the desk level counts as caught. Default `3`. 0 to 64.
 - **Dwell time (ms)**: how long the fader has to stay in the catch band before it takes over. Default `1000`. 0 to 10000.
 - **Release band (± fader steps, of 127)**: once latched, only a desk-side move bigger than this lets go (the fader itself never does). Default `6`. 0 to 127, and `127` means never let go.
-- **Release time (ms)**: how long the desk has to stay outside the release band before it lets go. Default `0` (straight away). 0 to 60000.
+- **Release time (ms)**: how long the desk has to stay outside the release band before it lets go. Default `1000` (a second). `0` lets go straight away. 0 to 60000.
 
 A bad channel or mix (say, a variable that's empty) does nothing, with a warning in the log, once per bad combination.
 
@@ -310,8 +320,9 @@ The switches that show and hide options can't take an expression: Companion's sh
 
 A background colour that shows where a pickup fader is up to. It reads the bands the action last used for that channel and mix, so the two always agree.
 
+- **Grid slot**: same as the action. Pick a slot and it shows that slot's channel and mix.
 - **Input channel**, **Mix**: same as the action (lists, typed values or expressions). Defaults `CH 1` and `LR`.
-- **Fader value**: the fader's value, same as the action's Value, e.g. `$(custom:grid_fader_1_midi_value)`. Blank by default.
+- **Fader value**: the fader's value, same as the action's Value, e.g. `$(custom:grid_fader_1_midi_value)`. Blank by default, which uses the value the action last had for that channel and mix (the presets leave it blank).
 - The LED states, each with the standard look options:
   - **Below desk level**: default red, flashing every 250 ms.
   - **Above desk level**: default solid red.
@@ -337,6 +348,7 @@ It only lights once the desk has reported that level.
 
 Your buttons and triggers are moved over for you when you update:
 
+- From grid.2: the Grid fader action and the pickup LED get **Grid slot** set to "None", so they keep their channel and mix. Fader presets you've already placed aren't changed: drop them again to get the Grid slot version. Release times you'd set stay as they were.
 - From grid.1: the LED colours and flashes become the new looks. Anything still at its old default stays on the default look; anything you'd changed becomes a customised look that matches it (colours from variables become expressions that read the same variables). A blank "flash off colour" on the level-at-target LED becomes "off half shows the button underneath".
 - From 3.1.1-grid.7 (or earlier): the channel and mix text boxes become the **Input channel** and **Mix** lists. A plain number or `LR` stays just that; a variable becomes an expression that reads the same variable. The pickup bands and times, the LED flash speed and the target band become number fields; a blank one gets its default, as before. Earlier Grid versions that used drop-downs are brought along too.
 

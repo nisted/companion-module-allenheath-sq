@@ -32,7 +32,12 @@ import {
 	tryUpgradeGridFeedbackTo4,
 } from './grid.js'
 import { tryUpdateAllLRMixEncodings } from '../mixer/lr.js'
-import { tryFillConnectionSetOptions, tryUpgradeGridLedLooks } from './rebel.js'
+import {
+	tryAddGridSlotToLevelAction,
+	tryAddGridSlotToPickupLed,
+	tryFillConnectionSetOptions,
+	tryUpgradeGridLedLooks,
+} from './rebel.js'
 import type { UpgradeScript } from './types.js'
 import { ActionUpdater, ConfigUpdater, FeedbackUpdater } from './updaters.js'
 
@@ -85,4 +90,9 @@ export const UpgradeScripts = [
 	ConfigUpdater(tryMoveByActionTicksToSetFlags),
 	ActionUpdater(tryFillConnectionSetOptions),
 	FeedbackUpdater(tryUpgradeGridLedLooks),
+
+	// SQ Rebel 4.0.0-rc1-grid.3: the Grid slot dropdown ("None" for existing
+	// level actions and pickup LEDs, so they keep using their fields).
+	ActionUpdater(tryAddGridSlotToLevelAction),
+	FeedbackUpdater(tryAddGridSlotToPickupLed),
 ] satisfies UpgradeScript[]

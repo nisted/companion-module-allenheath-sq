@@ -4,7 +4,15 @@ import type {
 	DropdownChoice,
 	JsonValue,
 } from '@companion-module/base'
-import { gridInputChannelOption, gridLevelNRPN, gridMixOption, optionText } from '../actions/grid-level.js'
+import {
+	gridInputChannelOption,
+	gridLevelNRPN,
+	gridMixOption,
+	gridSlotChoiceOption,
+	onlyWithoutSlot,
+	optionText,
+	slotOrFields,
+} from '../actions/grid-level.js'
 import type { sqInstance } from '../instance.js'
 import {
 	drawLook,
@@ -66,15 +74,17 @@ export function gridFeedbacks(
 				"Background colour for a fader using pickup mode, showing where it's up to. Each state has a default look; turn on Customise to choose its effect, colours and rate.",
 			affectedProperties: ['bgcolor'],
 			options: [
-				channelOption,
-				mixOption,
+				gridSlotChoiceOption('gridSlot', instance),
+				{ ...channelOption, isVisibleExpression: onlyWithoutSlot('gridSlot') },
+				{ ...mixOption, isVisibleExpression: onlyWithoutSlot('gridSlot') },
 				{
 					type: 'textinput',
 					label: 'Fader value',
 					id: GridFeedbackValueOptionId,
 					default: '',
 					useVariables: true,
-					tooltip: "The fader's value: the same as the action's Value.",
+					tooltip:
+						"The fader's value: the same as the action's Value. Blank = the value the level action for this channel and mix last had (the Grid presets do this).",
 				},
 				...PickupLookPrefixes.flatMap((prefix) => {
 					const { label, defaults, extras } = PickupLooks[prefix]
@@ -99,12 +109,16 @@ export function gridFeedbacks(
 			],
 			callback: (feedback): CompanionAdvancedFeedbackResult => {
 				const { options } = feedback
-				const nrpn = gridLevelNRPN(
+				const { channel, mix } = slotOrFields(
 					instance,
-					model,
+					options.gridSlot,
 					options[GridFeedbackInputChannelOptionId],
 					options[GridFeedbackMixOptionId],
 				)
+				if (channel === null || mix === null) {
+					return {}
+				}
+				const nrpn = gridLevelNRPN(instance, model, channel, mix)
 				if (nrpn === null) {
 					return {}
 				}

@@ -530,6 +530,7 @@ export class Mixer {
 			)
 			this.#resolveQuery(nrpn, level)
 			this.recorder.level(nrpn, level)
+			instance.rebel?.publishSlotLevels()
 
 			if (!ost) {
 				this.lastValue[levelVariable] = level
@@ -974,6 +975,7 @@ export class Mixer {
 				[levelVariable]: level,
 			},
 		)
+		this.#instance.rebel?.publishSlotLevels()
 	}
 
 	/**

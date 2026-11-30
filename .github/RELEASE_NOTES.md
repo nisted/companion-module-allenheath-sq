@@ -1,6 +1,16 @@
 SQ Rebel: the official Allen & Heath SQ module 4.0.0-rc1, plus the Rebel additions. Pre-release.
 
-**Don't switch a connection on the official 4.0 module over to this one** (upgrade script order). Connections on 3.1.0, 3.1.1-grid.7 or 4.0.0-rc1-grid.1 are fine.
+**Don't switch a connection on the official 4.0 module over to this one** (upgrade script order). Connections on 3.1.0, 3.1.1-grid.7, 4.0.0-rc1-grid.1 or grid.2 are fine.
+
+New in 4.0.0-rc1-grid.3
+
+- **Grid slot** on the Grid fader action and the pickup LED: one setting re-points the button to a slot's channel and mix (the channel and mix fields hide). "None" uses the fields, as before, and existing buttons are set to None.
+- **`$(SQ:gridN_level)`**: each Grid slot's desk level in dB. The fader presets show it.
+- **Fader presets** use the Grid slot setting, and read `custom:grid_fader_N_midi_value` with an expression Companion doesn't rewrite to `SQ:` when the preset's dropped.
+- **Release time** defaults to 1000 ms. Existing buttons keep theirs.
+- **Fixed: Audio Taper levels between -5 and 0 dB** were sent to the desk wrong (a bug in the official module too), which made a pickup fader let go at about -3 dB.
+
+Already-placed grid.2 fader presets aren't changed: drop them again to get the new version.
 
 New in 4.0.0-rc1-grid.2
 

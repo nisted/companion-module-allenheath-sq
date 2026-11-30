@@ -31,6 +31,8 @@ export const PickupLookPrefixes = ['below', 'above', 'releasedBelow', 'releasedA
 export const TargetLookPrefix = 'atTarget'
 
 type GridFeedbackChannelMixOptions = {
+	/** A Grid slot number, or 'none' to use the channel and mix fields */
+	gridSlot: number | 'none'
 	[GridFeedbackInputChannelOptionId]: number | string
 	/** LR, a mix number, or typed / from an expression */
 	[GridFeedbackMixOptionId]: number | string
