@@ -33,7 +33,7 @@ export type ChannelRef =
 	| { kind: 'mix'; n: number }
 	| { kind: 'group'; n: number }
 
-export const Master = 'MASTER'
+const Master = 'MASTER'
 
 const MixPrefix: Record<Exclude<MixKind, 'lr' | 'mix'>, string> = { group: 'GRP', fxSend: 'FX', matrix: 'MTX' }
 const MixLongName: Record<MixKind, string> = {
