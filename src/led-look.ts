@@ -200,7 +200,7 @@ export function lookOptions(
 				type: 'checkbox',
 				id: id.approach,
 				label: `${label}: speed up as the Grid fader gets closer`,
-				default: (defaults.approach !== undefined && defaults.approach !== null),
+				default: defaults.approach !== undefined && defaults.approach !== null,
 				disableAutoExpression: true,
 				isVisibleExpression: moving,
 				tooltip: 'The effect runs faster the closer the Grid fader gets to the desk fader.',
@@ -255,7 +255,7 @@ export function lookDefaultValues(
 		[id.underneath]: defaults.underneath,
 	}
 	if (extras.approach === true) {
-		values[id.approach] = (defaults.approach !== undefined && defaults.approach !== null)
+		values[id.approach] = defaults.approach !== undefined && defaults.approach !== null
 		values[id.approachFastest] = defaults.approach?.fastestMs ?? DefaultApproachFastestMs
 		values[id.approachFrom] = defaults.approach?.fromSteps ?? DefaultApproachFromSteps
 	}
