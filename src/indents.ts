@@ -31,7 +31,7 @@ function whileOn(n: number, option: IndentOption): IndentOption {
 	return {
 		...option,
 		isVisibleExpression: option.isVisibleExpression === undefined ? on : `${on} && (${option.isVisibleExpression})`,
-	} as IndentOption
+	}
 }
 
 /**

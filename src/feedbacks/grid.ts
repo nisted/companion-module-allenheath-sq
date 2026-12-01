@@ -89,13 +89,9 @@ export function gridFeedbacks(
 				...PickupLookPrefixes.flatMap((prefix) => {
 					const { label, defaults, extras } = PickupLooks[prefix]
 					const options = lookOptions(prefix, label, defaults, extras)
-					if (prefix === 'releasedBelow' || prefix === 'releasedAbove') {
-						// Off = the below/above look, not a default of its own
-						options[0] = {
-							...options[0],
-							label: `${label}: own look`,
-							tooltip: `Off: shown with the ${prefix === 'releasedBelow' ? 'below' : 'above'} desk level look. On: a look of its own, for when the desk fader has been moved away and the Grid fader is no longer latched.`,
-						}
+					options[0] = {
+						...options[0],
+						tooltip: `${StateMeaning[prefix]} Off: the connection page's default look for this state. On: choose this button's own effect, colours and rate.`,
 					}
 					return options
 				}),

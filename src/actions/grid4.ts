@@ -174,7 +174,7 @@ function runPressFunction(
 				return
 			}
 			const now = instance.rebel.value('pafl', input)
-			instance.rebel.setValue('pafl', input, now ? 0 : 1)
+			instance.rebel.setValue('pafl', input, now !== undefined && now !== 0 ? 0 : 1)
 			return
 		}
 		case 'follow':
@@ -340,18 +340,16 @@ export function grid4Actions(instance: sqInstance, mixer: Mixer): CompanionActio
 					],
 					tooltip: 'Turn left on rotate left, turn right on rotate right, press on the button press.',
 				},
-				...MenuItemIds.map(
-					(item): SomeCompanionActionInputField => ({
-						type: 'checkbox',
-						id: MenuOptionId(item),
-						label: `Menu: ${MenuItemLabels[item]}`,
-						default: item === 'channel' || item === 'mix',
-						tooltip:
-							item === 'channel' || item === 'mix'
-								? `On: ${item} is in the menu. Press into it, turn to the ${item} you want, press to make it the slot's ${item}.`
-								: `On: ${MenuItemLabels[item]} is in the menu. Press into it, turn through its title and settings, press an on/off to switch it or a value to change it with the rotary (press again to stop), press the title to come back out. Needs the slot on an input channel and the A&H remote link.`,
-					}),
-				),
+				...MenuItemIds.map((item): SomeCompanionActionInputField => ({
+					type: 'checkbox',
+					id: MenuOptionId(item),
+					label: `Menu: ${MenuItemLabels[item]}`,
+					default: item === 'channel' || item === 'mix',
+					tooltip:
+						item === 'channel' || item === 'mix'
+							? `On: ${item} is in the menu. Press into it, turn to the ${item} you want, press to make it the slot's ${item}.`
+							: `On: ${MenuItemLabels[item]} is in the menu. Press into it, turn through its title and settings, press an on/off to switch it or a value to change it with the rotary (press again to stop), press the title to come back out. Needs the slot on an input channel and the A&H remote link.`,
+				})),
 				{
 					type: 'checkbox',
 					id: 'alsoShowMix',

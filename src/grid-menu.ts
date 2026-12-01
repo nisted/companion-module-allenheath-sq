@@ -245,7 +245,7 @@ export function menuPress(menu: MenuState, settings: MenuSettings, host: MenuHos
 		return
 	}
 	const now = host.value(id, ch)
-	host.setValue(id, ch, now ? 0 : 1)
+	host.setValue(id, ch, now !== undefined && now !== 0 ? 0 : 1)
 }
 
 /** What the button shows */
