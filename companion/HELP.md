@@ -136,7 +136,21 @@ New in v.1.3.9
 
 Created by referring to all controls in the "SQ Midi Protocol Issue 3 - Firmware v. 1.5.0 or later" manual.
 
-Current version: 4.0.0-rc1-grid.2 (the official 4.0.0-rc1, plus the SQ Rebel additions below)
+Current version: 4.0.0-rc1-grid.4 (the official 4.0.0-rc1, plus the SQ Rebel additions below)
+
+New in 4.0.0-rc1-grid.4
+
+- **A latch belongs to its button**: move a fader button to another channel or mix and the old latch lets go, so coming back can't jump the desk
+- **Indents**: up to four levels you can feel on each fader and rotary, with their own LED looks; a Grid fader snaps to them, a rotary stops on them, and a press can return to one
+- **Rotary level**: for endless rotaries, stepping from the desk's level, with a press (and long press) dropdown: return to indent, mute, assign, -inf, select, PFL, follow
+- **Pick menu**: one rotary for channel, mix and input processing, with the line in use highlighted
+- **More to control**: groups, FX sends and matrices in the mix lists, and every mix's master
+- **Default LED looks on the connection page** (new white and purple defaults), with the speed-up starting within 60 steps
+- **Fader presets** read the fader (and the hidden channel and mix fields) with `getVariable()`, which Companion leaves alone; grid.3 fader buttons are fixed on update
+- **Presets**: the Grid sections first, one per preset type, left to right by Grid slot
+- **A&H link capture** to a file, with a mark action, for mapping controls the module doesn't know yet (AMM, say)
+- The Level at target LED is gone (indents do its job)
+- Fuller tooltips everywhere, and a step-by-step Grid set-up below
 
 New in 4.0.0-rc1-grid.3
 
@@ -220,137 +234,181 @@ When configuring a button with one of the Pan functions appear an only read opti
 
 ## Grid additions
 
-This version has a few extras on top of the official module, so a hardware fader (an Intech Grid fader, say) can drive SQ levels without any nasty jumps: one action, two LED feedbacks, the Grid slots, and presets that put it all together.
+This version has extras on top of the official module, so hardware faders and rotaries (an Intech Grid, say) can drive SQ levels without nasty jumps: the Grid fader action with pickup and indents, the rotary level, the Grid slots and their pick rotaries, LED feedbacks, and presets that put it all together.
 
-### The quick way: Grid presets
+### Setting up an Intech Grid, step by step
 
-Look in **Presets > Intech Grid: slots**. Each Grid slot (see below) has three:
+You need two modules: **Intech Studio Grid** (the surface) and **Allen & Heath SQ** (SQ Rebel). Both are in the Rebels bundle (**Modules > Import offline module bundle**).
 
-- **Pick channel and mix (rotary)**: turn it to pick the channel. Press it, and turning picks the mix (LR, Mix 1 and so on). Press again to go back to channels. Red background = picking the channel, blue = picking the mix, yellow text = the slot is following the desk's selected channel.
-- **Fader with pickup**: drop it on a Grid fader. It drives the slot's channel in the slot's mix, with pickup, and the LED shows where it's up to. The button shows the channel, the mix and the level.
-- **Follow the selected channel**: press to make the slot follow whatever's selected (SEL) on the desk, and again to stop. Lit while it's following. Needs the A&H remote link.
+1. **Get the Grid talking to Companion.** In Grid Editor, put each module on its default configuration, paste the Intech Grid setup script into the **System** element's **Setup** event, and store it (the Intech Grid module's help has the script and the details). Close Grid Editor, then plug the Grid into the Companion computer. It shows up under **Surfaces**.
+2. **Set the Grid's surface settings.** In **Surfaces**, open the Grid's settings and set:
+   - **Fader/pot movement per rotate step**: `1`, so every fader step runs the fader's actions.
+   - **Fader value update interval (ms)**: `0`, so the fader's value is always up to date when its actions run.
+3. **Make a custom variable for each fader.** In **Variables > Custom variables**, add one per fader, numbered to match the Grid slot it will drive: `grid_fader_1_midi_value`, `grid_fader_2_midi_value` and so on. (Only want your own channel and mix variables, with the Grid slot set to "None"? Make `grid_fader_N_midi_channel` and `grid_fader_N_midi_mix` too: the fader presets already read them.)
+4. **Link each fader to its variable.** Back in the Grid's surface settings, each fader and pot has a value variable: pick `grid_fader_N_midi_value` for fader N. Moving the fader now changes that custom variable (0 to 127).
+5. **Drop the presets.** In **Presets**, the **Intech Grid** sections run left to right as Grid slot 1, 2 and so on:
+   - **fader with pickup** on each fader's button,
+   - **pick channel and mix** (or **pick menu**) on a rotary to choose what that fader drives,
+   - **rotary level** on any endless rotary that should change a level,
+   - **follow the selected channel** on a key, if you want a slot to follow SEL on the desk.
+6. **On the fader button, swap rotate right (optional but tidy).** Companion won't let a preset carry **Button: Trigger rotate**, so the fader preset has the same level action on rotate left and rotate right. Its rotate right copy is headed "Delete this action and replace with Button: Trigger rotate". Do just that: delete it, add **internal: Button: Trigger rotate** with location `$(this:page)/$(this:row)/$(this:column)` and amount `-1`. Then the level action only lives in one place.
+7. **Check it.** Move a fader: its button shows the channel, mix and level, and the LED shows where pickup is up to (white flashing below the desk level, white pulsing above, purple flashing when it's catching, solid purple when it's yours).
 
-Two things to set up on the Grid surface's settings page, once:
+### The presets
 
-1. Link each Grid fader's value variable to a custom variable called `grid_fader_N_midi_value`, where N is the slot number (so fader 1 is `custom:grid_fader_1_midi_value`). The fader preset reads that, with the expression `parseVariables("$(custom:grid_fader_1_midi_value)")` (written in two halves, so Companion leaves it alone when the preset's dropped).
-2. Set **Fader value update interval (ms)** to `0`, and **Fader/pot movement per rotate step** to `1`. The fader preset runs on every rotate step, and reads the value as it does, so the value has to be there first.
+All in **Presets**, at the top of the list. Each section has one preset per Grid slot, running left to right as Grid slot 1, Grid slot 2 and so on (the number of slots is on the connection page).
 
-Prefer a trigger instead? That still works: see "Setting it up with a trigger" below.
+- **Intech Grid: pick channel and mix (rotary)**: turn to pick the slot's channel. Press, and turning picks the mix: LR, the mixes, the groups, the FX sends and the matrices. Press again to go back to channels. Red background = picking the channel, blue = picking the mix, yellow text = the slot is following the desk's selected channel. Each mix's **master** sits between its last channel and its first, so wrapping round reaches it. **Hold for a second**: return to indent.
+- **Intech Grid: pick menu (rotary)**: one rotary that rolls round whichever items are switched on in its action (channel and mix to start with; processing too if you switch it on). Press to go into an item, turn to change it, press to set it. The line in use is highlighted, blue while choosing and red while the rotary is changing a value. **Hold for a second**: return to indent. More below.
+- **Intech Grid: fader with pickup**: drives the slot's channel in the slot's mix with pickup, and the LED shows where it's up to. The button shows the channel, the mix and the level. It reads the fader with `getVariable('custom', 'grid_fader_N_midi_value')` (Companion rewrites `$(custom:...)` in presets, but leaves this alone).
+- **Intech Grid: rotary level**: for a normal endless rotary. Each step moves the level from wherever the desk is now, so nothing ever jumps and there's nothing to catch. Press, or hold for a second: return to indent. The background shows the indent's look while the level sits on one.
+- **Intech Grid: follow the selected channel**: press to make the slot follow whatever's selected (SEL) on the desk, and again to stop. Lit while it's following. Needs the A&H remote link.
 
 ### Grid slots
 
-A Grid slot is a channel and a mix, kept by the module so the rotary and the fader can share them (presets can't make custom variables, so the module keeps its own). The number of slots is set on the connection page. Slots are remembered through restarts.
+A Grid slot is a channel and a mix, kept by the module so a rotary and a fader can share them (presets can't make custom variables, so the module keeps its own). Slots are remembered through restarts.
+
+- **Mix**: LR, a mix (`3`), a group (`GRP 2`), an FX send (`FX 1`) or a matrix (`MTX 1`).
+- **Channel**: an input channel, or `MASTER` (the mix's own fader). For a matrix, its sources: `LR`, `MIX 3` or `GRP 2`, plus its master. Groups only have their master (an input channel has no level in a group, only an assign): a group's master is the group fader, its level into LR.
+- Step a slot to a mix its channel isn't in (an input channel into a group, say) and it moves to that mix's first channel.
 
 Variables for each slot, e.g. for slot 1:
 
-- `$(SQ:grid1_channel)`: the channel number. `$(SQ:grid1_channel_name)`: its name from the desk. `$(SQ:grid1_channel_label)`: both, e.g. `CH 3 Kick`.
-- `$(SQ:grid1_mix)`: `LR` or the mix number. `$(SQ:grid1_mix_label)`: e.g. `Mix 3`.
+- `$(SQ:grid1_channel)`: the channel (a number, `MASTER`, or a matrix source). `$(SQ:grid1_channel_name)`: its name from the desk. `$(SQ:grid1_channel_label)`: e.g. `CH 3 Kick` or `Master`.
+- `$(SQ:grid1_mix)`: `LR`, a mix number, `GRP n`, `FX n` or `MTX n`. `$(SQ:grid1_mix_label)`: e.g. `Mix 3`, `Group 2`.
 - `$(SQ:grid1_follow)`: true while it follows the selected channel.
 - `$(SQ:grid1_level)`: the slot's level on the desk in dB (`-inf` when it's all the way down; blank until the desk has reported it).
+- `$(SQ:grid1_menu_line1)`, `$(SQ:grid1_menu_line2)`, `$(SQ:grid1_menu_highlight)` (0, 1 or 2) and `$(SQ:grid1_menu_adjusting)`: what the pick menu shows.
 
 Actions:
 
 - **Grid slot: set channel and mix**: either can be "Leave as is". The channel can be "Selected on the desk".
 - **Grid slot: step channel or mix**: `+1` for the next, `-1` for the previous, wrapping round.
 - **Grid slot: follow the selected channel**: on, off or toggle.
+- **Grid slot: pick menu**: see below.
 
 Feedback: **Grid slot: follows the selected channel**.
 
 ### Fader channel level to mix (from value/variable)
 
-Sets an input channel's level in a mix (or LR) from a number or a variable, rather than from a list. Point it at a Grid fader's value and the desk follows the fader.
+Sets a channel's level in a mix from a number or a variable, rather than from a list. Point it at a Grid fader's value and the desk follows the fader.
 
-Options:
+- **Grid slot**: "None: use the channel and mix fields" (the default), or a Grid slot. With a slot picked, the action uses that slot's channel and mix, follows it when the slot changes, and the two fields below are hidden. It can't take an expression (it shows and hides other fields, and Companion only reads plain values for that).
+- **Input channel**: an input channel (with its desk name when the A&H remote link has it), `MASTER`, or a matrix source. Type it (`16`, `CH 16`, `MASTER`, `MIX 3`) or flip the field to an expression, e.g. `getVariable('custom', 'grid_fader_1_midi_channel')`. The fader presets fill this (and Mix) with your `grid_fader_N_midi_channel` and `grid_fader_N_midi_mix` variables, ready for when you switch the Grid slot to None.
+- **Mix**: LR, a mix, a group, an FX send or a matrix. Type it (`LR`, `3`, `Mix 3`, `Aux 3`, `GRP 2`, `FX 1`, `MTX 1`) or use an expression.
+- **Value**: the number to set, usually the fader's custom variable read with an expression. If it isn't a number, it's ignored and logged.
+- **Value is**: _Fader position 0-127_ (the default) follows the SQ's own fader taper, so the hardware fader and the desk fader line up (0 is -inf, 127 the top). _Level in dB_: `-inf`, or -90 to +10.
+- **Pickup mode**: with it on, the fader doesn't touch the desk until it has caught up with the desk's level (more below). Fader positions only.
+  - **Catch band (± fader steps, of 127)**: how close counts as caught. Default `3`.
+  - **Dwell time (ms)**: how long it has to stay caught before it takes over. Default `1000`.
+  - **Release band (± fader steps, of 127)**: once latched, only a desk-side move bigger than this lets go. Default `6`; `127` = never let go.
+  - **Release time (ms)**: how long the desk has to stay outside the release band before it lets go. Default `1000`; `0` = straight away.
+- **Indent 1 to 4**: see Indents below. On a fader they come with an **Indent snap zone**.
 
-- **Grid slot**: "None: use the channel and mix fields" (the default), or a Grid slot. With a slot picked, the action uses that slot's channel and mix, follows it when the slot changes, and the two fields below are hidden.
-- **Input channel**: a list of the desk's channels, with their names when the A&H remote link has them. Default `CH 1`. You can type a number instead (`16`, or `CH 16`), or flip the field to an expression, e.g. `$(custom:grid_ch)` or `$(SQ:grid1_channel)`.
-- **Mix**: a list (LR, Mix 1 and so on). Default `LR`. You can type `LR` or a mix number (`Mix 3` and `Aux 3` work too), or flip it to an expression, e.g. `$(SQ:grid1_mix)`.
-- **Value**: the number to set. Usually a variable, e.g. `$(custom:grid_fader_1_midi_value)`. Blank by default. If it isn't a number, it's ignored and logged.
-- **Value is**: how to read the value. Default **Fader position 0-127 (e.g. Grid fader)**.
-  - _Fader position 0-127_: follows the SQ's own fader taper, so the hardware fader and the desk fader line up. 0 is -inf, 127 is the top. Anything outside 0 to 127 gets clamped, and fractions are rounded.
-  - _Level in dB (-inf, or -90 to +10)_: a level in dB. `-inf`, or anything at -90 or below, is -inf; anything over +10 is +10.
-- **Pickup mode**: off by default. Fader positions only (it's hidden when "Value is" is set to dB). With it on, the fader doesn't touch the desk until it's caught up with the desk's current level. More on that below.
-
-With pickup mode on, four more options appear. Each is a number, or an expression (a variable, say); if an expression gives something that isn't a number, it uses the default.
-
-- **Catch band (± fader steps, of 127)**: how close to the desk level counts as caught. Default `3`. 0 to 64.
-- **Dwell time (ms)**: how long the fader has to stay in the catch band before it takes over. Default `1000`. 0 to 10000.
-- **Release band (± fader steps, of 127)**: once latched, only a desk-side move bigger than this lets go (the fader itself never does). Default `6`. 0 to 127, and `127` means never let go.
-- **Release time (ms)**: how long the desk has to stay outside the release band before it lets go. Default `1000` (a second). `0` lets go straight away. 0 to 60000.
-
-A bad channel or mix (say, a variable that's empty) does nothing, with a warning in the log, once per bad combination.
+Number fields take expressions too; anything that isn't a number uses the default. A bad channel or mix does nothing, with a warning in the log (once).
 
 ### How pickup works
 
-Three stages, a bit like catching a bus:
-
 1. **Waiting**: the fader isn't near the desk level. Nothing is sent to the desk.
-2. **Catching**: the fader is inside the catch band around the desk level. Still nothing sent. Stay there for the dwell time and it latches. Leave the band before then (a quick sweep straight through, for instance) and it goes back to waiting.
-3. **Tracking**: latched. The level follows the fader from where it is, and stays latched whatever the fader does.
+2. **Catching**: the fader is inside the catch band. Stay there for the dwell time and it latches; a quick sweep straight through doesn't.
+3. **Tracking**: latched. The level follows the fader, whatever the fader does.
 
-It only lets go when the desk is moved from somewhere else: the desk surface, another controller, a scene recall. That's when the desk level ends up further than the release band from what the fader sent in the last second and a half (so the SQ's own replies to the fader don't count), and stays there for the release time. Then it's back to waiting, but **released**: the LED can show that differently from "never caught", so you know someone moved it.
+Only the desk being moved from somewhere else lets go (the desk surface, another app, a scene recall): the desk level ends up further than the release band from what the fader sent, and stays there for the release time. Then it's waiting again, but **released**, and the LED shows that differently.
 
-If the desk hasn't reported that level yet, there's nothing to compare against, so the fader just tracks.
+**A latch belongs to the button.** When a fader button moves to another channel or mix (its Grid slot changes, or its fields do), the latch on the old one is let go there and then, and the new one starts out waiting. Come back to the first and you catch it again, rather than the desk jumping to wherever the fader is now.
 
-### Setting it up with a trigger
+If the desk hasn't reported a level yet, there's nothing to compare, so the fader just tracks.
 
-1. Make a trigger that fires when the Grid fader's value variable changes (for example `custom:grid_fader_1_midi_value`).
-2. Give it the **Fader channel level to mix (from value/variable)** action.
-3. Pick the **Input channel** and **Mix** (or use a Grid slot's variables, `$(SQ:grid1_channel)` and `$(SQ:grid1_mix)`).
-4. Put the same variable in **Value**, e.g. `$(custom:grid_fader_1_midi_value)`, and leave **Value is** on _Fader position 0-127_.
-5. Turn on **Pickup mode** and tweak the bands and times if the defaults don't suit.
-6. For the LED, add the **Grid fader pickup LED** feedback (below) to the fader's button with the same channel, mix and fader value variable.
+### Indents
+
+An indent is a level you can feel, like the 0 dB notch on a real fader. The fader action and the rotary level each have up to four, all off to start (starting levels +5, 0, -5 and -10 dB). Each indent has:
+
+- **Indent N** (switch): turns it on and shows the rest.
+- **level (dB)**: -90 (-inf) to +10.
+- **return to this one**: the indent a **Return to indent** press goes back to. One per button (if several are ticked, the lowest numbered wins).
+- **look**: the LED look while the desk sits on it. Customise off = the connection page's default for that indent.
+
+How they feel:
+
+- **Grid fader**: while latched, anywhere inside the **Indent snap zone** (± fader steps either side, default `2`) sends exactly the indent's level, so it's easy to land on. While the desk sits on an indent, the pickup LED shows that indent's look instead of tracking.
+- **Rotary level**: turning onto an indent stops there, even if the step would have gone past. It takes the **Indent hold** (default `3`) extra steps the same way to move off it.
+- **Return to indent**: the level goes straight to the return-to indent. On a Grid fader, the fader is no longer latched and has to catch it again (the LED shows which way). On the Grid presets it's a long press on the pick rotaries, and a press or long press on the rotary level.
+
+A press set to Return to indent needs the indents from that channel and mix's fader or rotary level action, so move that fader (or turn that rotary) once first.
+
+### Rotary level
+
+For an endless rotary (a Grid encoder, a Stream Deck dial, a RebelDeck rotary).
+
+- **Rotary level: turn**: the Grid slot (or channel and mix), the **Direction** (up for rotate right, down for rotate left), the **Step** (fader steps, of 127; default `1`, so fine near 0 dB and coarser lower down, like a real fader) and its indents with the **Indent hold**. It steps from the desk's current level, so if the desk hasn't reported the level yet it does nothing (and says so in the log, once).
+- **Rotary press**: what a press or long press does to the channel and mix:
+  - **Return to indent** (the default).
+  - **Channel mute toggle**: the input's own mute, so it mutes it in every mix. On a master it mutes that mix.
+  - **Assign to mix toggle**: the channel's send to just that mix on and off. (Sent as the SQ's toggle, the way it toggles mutes; not yet tried on a desk for assigns.)
+  - **Go to -inf**.
+  - **Select**: selects the channel on the desk, like its SEL key, over the A&H remote link. Built from the selection message the desk sends; not yet tried on a desk.
+  - **PFL toggle**: the channel's PAFL, over the A&H remote link.
+  - **Follow the selected channel**: turns the Grid slot's follow on and off.
+
+### Pick menu
+
+**Grid slot: pick menu** runs one rotary through a menu. Put **Turn left** on rotate left, **Turn right** on rotate right and **Press** on press (the preset does this).
+
+- Switch on the items it should offer: **Channel**, **Mix** (both on by default), **Preamp gain**, **48V**, **Pad**, **Trim**, **Polarity**, **HPF** (on/off and frequency), **Gate**, **Compressor**, **PEQ** (on/off), **Delay** (on/off and time), **Insert** and **PAFL**. Just Channel = a channel picker; just HPF = an HPF rotary.
+- **Top level**: turn to roll round the items; press to go into one.
+- **Channel or mix**: turn to roll to the one you want, press to make it the slot's and come back out.
+- **Processing**: turn through the item's title and its settings (e.g. HPF: title, on/off, frequency). Press on/off to switch it; press a value and the rotary changes it (press again to stop); press the title to come back out. Processing needs the slot on an input channel and the A&H remote link.
+- What the button shows: only what you're on while navigating, highlighted. With channel and mix both on, **Channel: also show the mix** and **Mix: also show the channel** show the other underneath (the one you're changing on top); out of the selection it shows the channel over the mix. **Processing: also show the other setting** shows e.g. the frequency while you're on on/off.
+- Each slot's menu remembers where it was.
 
 ### LED looks
 
-Both LED feedbacks use the same set of options for every LED state. Each state has a **customise** switch:
+The LED feedbacks share one set of options for every LED state. Each state has a **customise** switch:
 
-- **Off**: the state's default look (below).
-- **On**: the options appear:
-  - **effect**: _Solid_ (colour 1), _Flash_ (colour 1 and colour 2 in turn), _Alternate colours_ (steps through 2 to 4 colours), _Pulse_ (swells smoothly between colour 1 and colour 2) or _Fade through colours_ (crossfades smoothly through 2 to 4 colours).
-  - **number of colours**: 2, 3 or 4 (alternate and fade).
-  - **colour 1 to 4**: colour pickers. Flip one to an expression to use a variable: `#ff0000`, `ff0000`, `255,0,0`, `rgb(255,0,0)` or a Companion colour number all work.
-  - **rate (ms)**: per flash half, per colour step, per swell or per crossfade. 40 to 10000.
-  - **off half shows the button underneath** (flash only): the off half shows whatever the button would show without this feedback, instead of colour 2.
-  - **speed up as the Grid fader gets closer** (waiting states only): the effect runs faster the closer the Grid fader gets to the desk fader. Set the **fastest rate** (right next to the desk fader) and how close it has to be to **start speeding up** (fader steps, of 127).
+- **Off**: the connection page's default look for that state.
+- **On**: **effect** (_Solid_, _Flash_, _Alternate colours_, _Pulse_ or _Fade through colours_), **number of colours** (2 to 4, alternate and fade), **colour 1 to 4** (colour pickers; flip one to an expression for a variable: `#ff0000`, `ff0000`, `255,0,0`, `rgb(255,0,0)` or a Companion colour number), **rate (ms)** (40 to 10000), **off half shows the button underneath** (flash), and for the waiting states **speed up as the Grid fader gets closer**, with its **fastest rate** and **start speeding up within** (fader steps).
 
-The switches that show and hide options can't take an expression: Companion's show/hide rules only read fields without one.
+**Default LED looks** are on the connection page, for every pickup state and indent. Change one there and every button using the default follows. Out of the box:
+
+| State                | Default look                                               |
+| -------------------- | ---------------------------------------------------------- |
+| Below desk level     | white flash, 250 ms, speeding up to 40 ms within 60 steps  |
+| Above desk level     | white pulse, 250 ms, speeding up to 80 ms within 60 steps  |
+| Released, below      | white and purple alternating, 250 ms, speeding up to 40 ms |
+| Released, above      | white and purple fading, 250 ms, speeding up to 80 ms      |
+| Catching             | purple flash, 40 ms                                        |
+| Tracking             | solid purple (brightness follows the fader)                |
+| Indent 1 / 2 / 3 / 4 | fading purple and red / orange / yellow / green, 150 ms    |
 
 ### Grid fader pickup LED
 
-A background colour that shows where a pickup fader is up to. It reads the bands the action last used for that channel and mix, so the two always agree.
+The background colour showing where a pickup fader is up to. It reads the bands and indents the level action last used for that channel and mix, so the two always agree.
 
-- **Grid slot**: same as the action. Pick a slot and it shows that slot's channel and mix.
-- **Input channel**, **Mix**: same as the action (lists, typed values or expressions). Defaults `CH 1` and `LR`.
-- **Fader value**: the fader's value, same as the action's Value, e.g. `$(custom:grid_fader_1_midi_value)`. Blank by default, which uses the value the action last had for that channel and mix (the presets leave it blank).
-- The LED states, each with the standard look options:
-  - **Below desk level**: default red, flashing every 250 ms.
-  - **Above desk level**: default solid red.
-  - **Released, below desk level** and **Released, above desk level**: the desk fader was moved away and the Grid fader is no longer latched. Their switch is **own look**: off shows them with the below / above look; on gives them their own (alternating red and blue to start with).
-  - **Catching**: default solid green.
-  - **Tracking**: default solid white.
-- **Tracking: brightness follows the fader**: on by default. Off at 0, full at 127.
+- **Grid slot**, **Input channel**, **Mix**: as the action.
+- **Fader value**: blank (the presets' choice) uses the value the action last had; or the fader's value variable.
+- The states, each with the look options: **Below desk level**, **Above desk level**, **Released, below desk level**, **Released, above desk level**, **Catching** and **Tracking**. On an indent while tracking, the indent's look shows.
+- **Tracking: brightness follows the fader**: on by default; off at 0, full at 127.
 
-So, out of the box: flashing red means push the fader up, steady red means pull it down, green means you've nearly got it (hold still), and white means it's yours, getting dimmer as you pull it down.
+### Indent LED
 
-### Level at target LED
+The background colour while the desk level sits on one of the indents a fader or rotary level set for that channel and mix: that indent's look, and nothing otherwise. The rotary level presets use it.
 
-A background colour while a channel's level on the desk is within a band either side of a target dB. Handy for "it's at its mark" lights. One target per feedback: add it a few times for a few targets, and Companion's feedback order decides which one wins.
+The old **Level at target LED** has gone: indents do its job. Buttons that used it lose that feedback.
 
-- **Input channel**, **Mix**: same as the action. Defaults `CH 1` and `LR`.
-- **Target (dB, or -inf)**: default `0`. -90 to +10. `-inf` counts as -90. Can be a variable.
-- **Band (± dB either side of the target)**: default `0.5`. 0 to 100.
-- **At target**: the standard look options. Default solid blue.
+### Setting it up with a trigger instead
 
-It only lights once the desk has reported that level.
+1. Make a trigger that fires when the Grid fader's custom variable changes (for example `custom:grid_fader_1_midi_value`).
+2. Give it **Fader channel level to mix (from value/variable)**, with the Grid slot (or the channel and mix), and the variable in **Value**.
+3. Turn on **Pickup mode**, and add the **Grid fader pickup LED** to the fader's button with the same slot (or channel and mix).
 
 ### Upgrading from an earlier Grid version
 
 Your buttons and triggers are moved over for you when you update:
 
-- From grid.2: the Grid fader action and the pickup LED get **Grid slot** set to "None", so they keep their channel and mix. Fader presets you've already placed aren't changed: drop them again to get the Grid slot version. Release times you'd set stay as they were.
-- From grid.1: the LED colours and flashes become the new looks. Anything still at its old default stays on the default look; anything you'd changed becomes a customised look that matches it (colours from variables become expressions that read the same variables). A blank "flash off colour" on the level-at-target LED becomes "off half shows the button underneath".
-- From 3.1.1-grid.7 (or earlier): the channel and mix text boxes become the **Input channel** and **Mix** lists. A plain number or `LR` stays just that; a variable becomes an expression that reads the same variable. The pickup bands and times, the LED flash speed and the target band become number fields; a blank one gets its default, as before. Earlier Grid versions that used drop-downs are brought along too.
+- From grid.3: level actions get the indent options (all off). Fader buttons from the grid.3 presets whose Value was rewritten to `parseVariables("$(SQ:grid_fader_N_midi_value)")` (which read nothing) are fixed to `getVariable('custom', 'grid_fader_N_midi_value')`; anything you'd edited by hand is left alone. LED states with customise off now show the connection page's defaults (white and purple).
+- From grid.2: the Grid fader action and the pickup LED get **Grid slot** set to "None", so they keep their channel and mix. Placed fader presets aren't changed: drop them again for the latest version. Release times you'd set stay as they were.
+- From grid.1: the LED colours and flashes become looks. Anything still at its old default follows the defaults; anything you'd changed becomes a customised look that matches it.
+- From 3.1.1-grid.7 (or earlier): the channel and mix text boxes become the **Input channel** and **Mix** lists; a variable becomes an expression that reads the same variable. The pickup bands and times become number fields.
 
 ## A&H remote link
 
@@ -370,6 +428,8 @@ What it adds:
 - `$(SQ:ah_link)`: `live`, `connecting`, `down` or `off`.
 
 Mix names aren't read yet: the desk numbers its mixes by type (aux or group) and which mix is which depends on how it's set up, so the lists show `Mix 1` and so on.
+
+**Capturing the link** (for mapping controls the module doesn't know yet, AMM say): switch on **Capture the A&H remote link to a file** on the connection page. Everything sent and received is written, with times, to `ahlink-capture-<connection>.txt` in Companion's config folder (the log says exactly where). Before or after each thing you do in SQ MixPad or on the desk, run **A&H link: capture mark** with a few words (`AMM 1 assign CH 3 on`), so the bytes can be matched up. Turn it off when you're done: the file grows quickly.
 
 Switch **Allow changes over the A&H remote link** off on the connection page and it only reads: names, selection and values still come through, and processing actions just log that they're not allowed.
 
@@ -397,7 +457,7 @@ What each one takes:
 - **Default talkback input channel**: an input channel number, 1 to 48 (`CH 12` works too).
 - **MIDI channel**: 1 to 16.
 - **Retrieve console status**: `full`, `delay` or `nosts` (or the names on the connection page, e.g. `Delayed at startup`).
-- **Enable Verbose Logging**, **A&H remote link**, **Allow changes over the A&H remote link**: `on` or `off` (`true`/`false`, `yes`/`no` and `1`/`0` work too).
+- **Enable Verbose Logging**, **A&H remote link**, **Allow changes over the A&H remote link**, **Capture the A&H remote link to a file**: `on` or `off` (`true`/`false`, `yes`/`no` and `1`/`0` work too).
 - **Grid slots**: 1 to 32.
 
 If nothing actually changes, nothing happens: no saving, no reconnecting. A new IP, model, fader law, MIDI channel, A&H remote link setting or number of Grid slots reconnects to the desk; the rest just change quietly. So maybe don't swap the IP mid-speech.

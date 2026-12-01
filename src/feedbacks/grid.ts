@@ -14,42 +14,42 @@ import {
 	slotOrFields,
 } from '../actions/grid-level.js'
 import type { sqInstance } from '../instance.js'
-import {
-	drawLook,
-	forgetLook,
-	isMoving,
-	type Look,
-	lookOptions,
-	parseNumber,
-	readLook,
-	scaleColour,
-} from '../led-look.js'
+import { drawLook, forgetLook, isMoving, type Look, lookOptions, readLook, scaleColour } from '../led-look.js'
 import type { Mixer } from '../mixer/mixer.js'
 import { levelKey, type PickupLed, pickupFor } from '../pickup.js'
-import { PickupLooks, TargetLook } from './grid-looks.js'
+import { connectionLook, PickupLooks } from './grid-looks.js'
 import {
 	GridFeedbackId,
 	GridFeedbackInputChannelOptionId,
 	GridFeedbackMixOptionId,
 	type GridFeedbacks,
-	GridFeedbackTargetBandOptionId,
-	GridFeedbackTargetOptionId,
 	GridFeedbackTrackingBrightnessOptionId,
 	GridFeedbackValueOptionId,
 	PickupLookPrefixes,
-	TargetLookPrefix,
 } from './schemas/grid.js'
 
 type Options = Record<string, JsonValue | undefined>
 
-/** The pickup LED's look for a state, falling back to below/above for the released states while theirs are off */
-function pickupLook(options: Options, led: PickupLed): Look {
+/** What each pickup state means, for the tooltips */
+const StateMeaning: Record<Exclude<PickupLed, 'indent'>, string> = {
+	below: "Below: the Grid fader is under the desk level and hasn't caught it.",
+	above: "Above: the Grid fader is over the desk level and hasn't caught it.",
+	releasedBelow:
+		'Released, below: the desk was moved away while latched, so the Grid fader let go; it is now under the desk level.',
+	releasedAbove:
+		'Released, above: the desk was moved away while latched, so the Grid fader let go; it is now over the desk level.',
+	catch: 'Catching: the Grid fader is inside the catch band and waiting out the dwell time before it takes over.',
+	tracking:
+		"Tracking: latched, the desk level follows the Grid fader. (While the desk sits on one of the indents, the indent's look shows instead.)",
+}
+
+/**
+ * The pickup LED's look for a state: the button's own if Customise is on,
+ * otherwise the connection page's default for it.
+ */
+function pickupLook(instance: sqInstance, options: Options, led: Exclude<PickupLed, 'indent'>): Look {
 	const own = PickupLooks[led]
-	if ((led === 'releasedBelow' || led === 'releasedAbove') && options[`${led}Custom`] !== true) {
-		const usual = led === 'releasedBelow' ? 'below' : 'above'
-		return readLook(options, usual, PickupLooks[usual].defaults, PickupLooks[usual].extras)
-	}
-	return readLook(options, led, own.defaults, own.extras)
+	return readLook(options, led, own.defaults, own.extras, connectionLook(instance.config, led))
 }
 
 /**
@@ -59,12 +59,12 @@ function pickupLook(options: Options, led: PickupLed): Look {
 export function gridFeedbacks(
 	instance: sqInstance,
 	mixer: Mixer,
-	mixesAndLR: DropdownChoice[],
+	_mixesAndLR: DropdownChoice[],
 ): CompanionFeedbackDefinitions<GridFeedbacks> {
 	const model = mixer.model
 
 	const channelOption = gridInputChannelOption(GridFeedbackInputChannelOptionId, instance, model)
-	const mixOption = gridMixOption(GridFeedbackMixOptionId, instance, mixesAndLR)
+	const mixOption = gridMixOption(GridFeedbackMixOptionId, instance, model)
 
 	return {
 		[GridFeedbackId.PickupLed]: {
@@ -84,7 +84,7 @@ export function gridFeedbacks(
 					default: '',
 					useVariables: true,
 					tooltip:
-						"The fader's value: the same as the action's Value. Blank = the value the level action for this channel and mix last had (the Grid presets do this).",
+						"The fader's value (0-127), the same as the action's Value. Blank = the value the level action for this channel and mix last had (the Grid presets leave it blank, so it can't get out of step).",
 				},
 				...PickupLookPrefixes.flatMap((prefix) => {
 					const { label, defaults, extras } = PickupLooks[prefix]
@@ -104,7 +104,8 @@ export function gridFeedbacks(
 					label: 'Tracking: brightness follows the fader',
 					id: GridFeedbackTrackingBrightnessOptionId,
 					default: true,
-					tooltip: 'Off at 0, full brightness at 127.',
+					tooltip:
+						"While tracking (and not on an indent), the LED's brightness follows the Grid fader: off at 0, full at 127. Off: always full brightness.",
 				},
 			],
 			callback: (feedback): CompanionAdvancedFeedbackResult => {
@@ -127,8 +128,11 @@ export function gridFeedbacks(
 				const n = Number(raw)
 				const incoming = raw === '' || Number.isNaN(n) ? undefined : n
 				const pickup = pickupFor(instance)
-				const { led, position, distance } = pickup.ledState(levelKey(nrpn), incoming)
-				const look = pickupLook(options, led)
+				const { led, position, distance, indent } = pickup.ledState(levelKey(nrpn), incoming)
+				const look =
+					led === 'indent' && indent !== undefined
+						? indent.look
+						: pickupLook(instance, options, led === 'indent' ? 'tracking' : led)
 				if (isMoving(look)) pickup.noteAnimating()
 
 				const colour = drawLook(look, feedback.id, distance)
@@ -142,64 +146,33 @@ export function gridFeedbacks(
 				forgetLook(feedback.id)
 			},
 		},
-		[GridFeedbackId.LevelAtTargetLed]: {
+		[GridFeedbackId.IndentLed]: {
 			type: 'advanced',
-			name: 'Level at target LED',
+			name: 'Indent LED',
 			description:
-				"Background colour while a channel's level is within a band either side of a target dB. One target each: add it a few times for a few targets (Companion's feedback order decides which wins).",
+				"Background colour while the desk level sits on one of the indents a fader or rotary level button set for this channel and mix: that indent's look. Nothing otherwise. The rotary level presets use it.",
 			affectedProperties: ['bgcolor'],
 			options: [
-				channelOption,
-				mixOption,
-				{
-					type: 'textinput',
-					label: 'Target (dB, or -inf)',
-					id: GridFeedbackTargetOptionId,
-					default: '0',
-					useVariables: true,
-					tooltip: '-90 to +10, or -inf (which counts as -90). Can be a variable.',
-				},
-				{
-					type: 'number',
-					label: 'Band (± dB either side of the target)',
-					id: GridFeedbackTargetBandOptionId,
-					default: 0.5,
-					min: 0,
-					max: 100,
-					expressionDescription: 'A number from 0 to 100. Anything else uses the default (0.5).',
-					allowInvalidValues: true,
-				},
-				...lookOptions(TargetLookPrefix, TargetLook.label, TargetLook.defaults, TargetLook.extras),
+				gridSlotChoiceOption('gridSlot', instance),
+				{ ...channelOption, isVisibleExpression: onlyWithoutSlot('gridSlot') },
+				{ ...mixOption, isVisibleExpression: onlyWithoutSlot('gridSlot') },
 			],
 			callback: (feedback): CompanionAdvancedFeedbackResult => {
 				const { options } = feedback
-				const nrpn = gridLevelNRPN(
+				const { channel, mix } = slotOrFields(
 					instance,
-					model,
+					options.gridSlot,
 					options[GridFeedbackInputChannelOptionId],
 					options[GridFeedbackMixOptionId],
 				)
-				if (nrpn === null) {
-					return {}
-				}
-
+				if (channel === null || mix === null) return {}
+				const nrpn = gridLevelNRPN(instance, model, channel, mix)
+				if (nrpn === null) return {}
 				const pickup = pickupFor(instance)
-				const level = pickup.deskLevel(levelKey(nrpn))
-				if (level === undefined) {
-					return {}
-				}
-
-				const numeric = level === '-inf' ? -90 : level
-				const targetText = optionText(options[GridFeedbackTargetOptionId]).toLowerCase()
-				const target = targetText === '-inf' ? -90 : parseNumber(targetText, 0, -90, 10)
-				const band = parseNumber(options[GridFeedbackTargetBandOptionId], 0.5, 0, 100)
-				if (Math.abs(numeric - target) > band) {
-					return {}
-				}
-
-				const look = readLook(options, TargetLookPrefix, TargetLook.defaults, TargetLook.extras)
-				if (isMoving(look)) pickup.noteAnimating()
-				const colour = drawLook(look, feedback.id)
+				const on = pickup.onIndent(levelKey(nrpn))
+				if (on === null) return {}
+				if (isMoving(on.indent.look)) pickup.noteAnimating()
+				const colour = drawLook(on.indent.look, feedback.id)
 				return colour === undefined ? {} : { bgcolor: colour }
 			},
 			unsubscribe: (feedback) => {

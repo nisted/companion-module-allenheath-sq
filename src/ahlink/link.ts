@@ -123,9 +123,33 @@ export class AHLink extends EventEmitter<AHLinkEvents> {
 			this.#log('warn', `A&H remote link isn't connected, so ${param.label} on CH ${channel} wasn't changed`)
 			return false
 		}
-		this.#socket.write(setMessage(param, Strip.input(channel), v))
+		this.#write(this.#socket, setMessage(param, Strip.input(channel), v))
 		this.#store(param, channel, param.kind === 'switch' ? (v ? 1 : 0) : v)
 		return true
+	}
+
+	/**
+	 * Select an input channel on the desk (as pressing its SEL key).
+	 * Not documented and not yet tried on a desk: built from the selection
+	 * message the desk sends (recipient 09, parameter 0C, data
+	 * [surface position] 00 [strip type 1 = channel] [strip]), sent back the
+	 * same way.  The capture file will show whether the desk takes it.
+	 */
+	select(channel: number): boolean {
+		if (this.#socket === null || this.#status !== 'live') {
+			this.#log('warn', `A&H remote link isn't connected, so CH ${channel} wasn't selected`)
+			return false
+		}
+		this.#write(this.#socket, Buffer.from([0xf7, 0x09, 0x09, 0x0c, 0x00, 0x00, 0x01, Strip.input(channel)]))
+		return true
+	}
+
+	/** Set by the owner to record traffic (the capture file), or null */
+	capture: ((direction: 'out' | 'in', bytes: Buffer) => void) | null = null
+
+	#write(socket: Socket, bytes: Buffer): void {
+		this.capture?.('out', bytes)
+		socket.write(bytes)
 	}
 
 	#setStatus(status: AHLinkStatus, why: string): void {
@@ -148,9 +172,10 @@ export class AHLink extends EventEmitter<AHLinkEvents> {
 
 		socket.on('connect', () => {
 			this.#lastData = Date.now()
-			socket.write(Hello)
+			this.#write(socket, Hello)
 		})
 		socket.on('data', (chunk: Buffer) => {
+			this.capture?.('in', chunk)
 			this.#lastData = Date.now()
 			for (const m of this.#parser.feed(chunk)) this.#handle(m)
 		})
@@ -169,7 +194,7 @@ export class AHLink extends EventEmitter<AHLinkEvents> {
 				this.#down('nothing from the desk for five seconds')
 				return
 			}
-			if (this.#greeted) socket.write(KeepAlive)
+			if (this.#greeted) this.#write(socket, KeepAlive)
 		}, KeepAliveMs)
 
 		socket.connect(AHRemotePort, this.#host)
@@ -206,19 +231,19 @@ export class AHLink extends EventEmitter<AHLinkEvents> {
 				case 0x00:
 					// The desk's hello (its own UDP port, not needed)
 					this.#greeted = true
-					socket.write(DiscoveryRequest)
+					this.#write(socket, DiscoveryRequest)
 					return
 				case 0x02:
 					// Box info
-					socket.write(FeatureSetRequest)
+					this.#write(socket, FeatureSetRequest)
 					return
 				case 0x0c:
-					socket.write(MessageFilter)
-					socket.write(SceneSyncRequest)
+					this.#write(socket, MessageFilter)
+					this.#write(socket, SceneSyncRequest)
 					return
 				case 0x04:
 					this.#readState(m.payload)
-					socket.write(SelectionRequest)
+					this.#write(socket, SelectionRequest)
 					this.#setStatus('live', 'connected')
 					return
 				default:

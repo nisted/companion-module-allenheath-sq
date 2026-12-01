@@ -1,6 +1,7 @@
 import { type DropdownChoice, type JsonValue, Regex, type SomeCompanionConfigField } from '@companion-module/base'
 import { type FaderLaw, RetrieveStatusAtStartup } from './mixer/mixer.js'
 import { DefaultModel, getCommonCount, type ModelId } from './mixer/models.js'
+import { ledDefaultConfigFields } from './feedbacks/grid-looks.js'
 import type { Branded } from './utils/brand.js'
 import { type OneIndexed, oneIndexedNumber, type ZeroIndexed, zeroIndexedNumber } from './utils/indexed.js'
 
@@ -14,6 +15,8 @@ const AHLinkOptionId = 'ahLink'
 const AHControlOptionId = 'ahControl'
 /** How many Grid slots (channel + mix pairs) there are */
 const GridSlotsOptionId = 'gridSlots'
+/** Whether to record everything on the A&H remote link to a capture file */
+const AHCaptureOptionId = 'ahCapture'
 
 /** The default and limits for the number of Grid slots */
 const DefaultGridSlots = 8
@@ -34,6 +37,7 @@ const ConnectionFieldIds = [
 	'verbose',
 	AHLinkOptionId,
 	AHControlOptionId,
+	AHCaptureOptionId,
 	GridSlotsOptionId,
 ] as const
 
@@ -137,6 +141,9 @@ export type SQConfig = {
 
 	/** How many Grid slots there are */
 	[GridSlotsOptionId]: number
+
+	/** Record everything on the A&H remote link to a capture file */
+	[AHCaptureOptionId]: boolean
 
 	/**
 	 * Values typed on the connection page, put aside while the 'Set
@@ -262,6 +269,11 @@ export function getAHControl(config: SQConfig): boolean {
 	return config[AHControlOptionId]
 }
 
+/** Whether to record the A&H remote link to a capture file. */
+export function getAHCapture(config: SQConfig): boolean {
+	return config[AHCaptureOptionId]
+}
+
 /** How many Grid slots there are (1 to 32). */
 export function getGridSlots(config: SQConfig): number {
 	const n = config[GridSlotsOptionId]
@@ -286,6 +298,7 @@ export function validateConfig(config: RawConfig): asserts config is SQConfig {
 	config.verbose = toVerbose(config.verbose)
 	config[AHLinkOptionId] = toDefaultOn(config[AHLinkOptionId])
 	config[AHControlOptionId] = toDefaultOn(config[AHControlOptionId])
+	config[AHCaptureOptionId] = config[AHCaptureOptionId] === true
 	config[GridSlotsOptionId] =
 		config[GridSlotsOptionId] === undefined ? DefaultGridSlots : Number(config[GridSlotsOptionId])
 	for (const field of ConnectionFieldIds) {
@@ -437,6 +450,7 @@ export const ConnectionFieldLabels: Record<ConnectionFieldId, string> = {
 	verbose: 'Enable Verbose Logging',
 	[AHLinkOptionId]: 'A&H remote link (port 51326)',
 	[AHControlOptionId]: 'Allow changes over the A&H remote link',
+	[AHCaptureOptionId]: 'Capture the A&H remote link to a file',
 	[GridSlotsOptionId]: 'Grid slots',
 }
 
@@ -473,6 +487,8 @@ function shownValue(config: SQConfig, field: ConnectionFieldId): string {
 			return getAHLink(config) ? 'on' : 'off'
 		case AHControlOptionId:
 			return getAHControl(config) ? 'on' : 'off'
+		case AHCaptureOptionId:
+			return getAHCapture(config) ? 'on' : 'off'
 		case GridSlotsOptionId:
 			return String(getGridSlots(config))
 	}
@@ -634,6 +650,16 @@ export function GetConfigFields(config: SQConfig): SomeCompanionConfigField[] {
 			isVisibleExpression: `$(options:${AHLinkOptionId})`,
 		}),
 		...lockable(config, {
+			type: 'checkbox',
+			id: AHCaptureOptionId,
+			label: ConnectionFieldLabels[AHCaptureOptionId],
+			width: 9,
+			tooltip:
+				"Writes everything sent and received on the A&H remote link, with times, to a capture file (ahlink-capture-<connection>.txt in Companion's config folder; the log says exactly where). Use the 'A&H link: capture mark' action to label each step (e.g. 'AMM 1 assign CH 3 on') so the bytes can be matched to what you did. For mapping controls the module doesn't know yet (AMM, say). Turn it off when you're done: the file grows quickly.",
+			default: false,
+			isVisibleExpression: `$(options:${AHLinkOptionId})`,
+		}),
+		...lockable(config, {
 			type: 'number',
 			id: GridSlotsOptionId,
 			label: ConnectionFieldLabels[GridSlotsOptionId],
@@ -643,6 +669,7 @@ export function GetConfigFields(config: SQConfig): SomeCompanionConfigField[] {
 			max: MaxGridSlots,
 			default: DefaultGridSlots,
 		}),
+		...ledDefaultConfigFields(),
 		{
 			type: 'static-text',
 			id: 'crew',
@@ -828,7 +855,8 @@ export function parseConnectionSetting(field: ConnectionFieldId, text: string): 
 		}
 		case 'verbose':
 		case AHLinkOptionId:
-		case AHControlOptionId: {
+		case AHControlOptionId:
+		case AHCaptureOptionId: {
 			const lower = text.toLowerCase()
 			if (['true', 'on', 'yes', '1'].includes(lower)) return { ok: true, value: true }
 			if (['false', 'off', 'no', '0'].includes(lower)) return { ok: true, value: false }
@@ -861,6 +889,7 @@ export function connectionSettingHint(field: ConnectionFieldId): string {
 		case 'verbose':
 		case AHLinkOptionId:
 		case AHControlOptionId:
+		case AHCaptureOptionId:
 			return 'on or off.'
 		case GridSlotsOptionId:
 			return `1 to ${MaxGridSlots}.`
@@ -890,6 +919,7 @@ export function noConnectionConfig(): SQConfig {
 		verbose: false,
 		[AHLinkOptionId]: true,
 		[AHControlOptionId]: true,
+		[AHCaptureOptionId]: false,
 		[GridSlotsOptionId]: DefaultGridSlots,
 	}
 	validateConfig(config)

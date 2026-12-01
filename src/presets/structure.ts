@@ -8,10 +8,10 @@ import { talkbackPresetsSection } from './structure/talkback.js'
 
 export function getPresetsStructure(model: Model, gridSlots: number): CompanionPresetSection<SQManifest>[] {
 	return [
-		// force onto separate lines
+		// SQ Rebel's own first (Nige, 30 Nov), then the official module's
+		...rebelPresetSections(model, gridSlots),
 		mutePresetsSection(model),
 		...muteWithLevelSections(model),
 		talkbackPresetsSection(model),
-		...rebelPresetSections(model, gridSlots),
 	]
 }

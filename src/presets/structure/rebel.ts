@@ -5,6 +5,8 @@ import type { Model } from '../../mixer/model.js'
 import {
 	GridSlotFaderPresetId,
 	GridSlotFollowPresetId,
+	GridSlotMenuPresetId,
+	GridSlotRotaryLevelPresetId,
 	GridSlotSelectPresetId,
 	ProcessingChannelLocalVariableId,
 	ProcessingRotaryPresetId,
@@ -29,34 +31,57 @@ export function rebelPresetSections(model: Model, slots: number): CompanionPrese
 		templateValues: channels,
 	})
 
+	const across = `Left to right: Grid slot 1, Grid slot 2 and so on (${slots} slots; change the number on the connection page).`
+	const gridSection = (
+		id: string,
+		name: string,
+		description: string,
+		presetId: (slot: number) => string,
+		keywords: string[],
+	): CompanionPresetSection<SQManifest> => ({
+		id,
+		name,
+		description: `${description} ${across}`,
+		definitions: [{ id: `${id}-presets`, name, type: 'simple', presets: numbers.map(presetId) }],
+		keywords: ['grid', 'intech', 'slot', ...keywords],
+	})
+
 	return [
-		{
-			id: 'grid-slots',
-			name: 'Intech Grid: slots',
-			description:
-				'Rotary: turn to pick the channel, press, turn to pick the mix (LR, Mix 1 ...). Fader: link the Grid fader to custom:grid_fader_N_midi_value on the Grid surface settings, and set its value update interval to 0.',
-			definitions: [
-				{
-					id: 'grid-slot-select',
-					name: 'Pick channel and mix (rotary)',
-					type: 'simple',
-					presets: numbers.map(GridSlotSelectPresetId),
-				},
-				{
-					id: 'grid-slot-fader',
-					name: 'Fader with pickup',
-					type: 'simple',
-					presets: numbers.map(GridSlotFaderPresetId),
-				},
-				{
-					id: 'grid-slot-follow',
-					name: 'Follow the selected channel',
-					type: 'simple',
-					presets: numbers.map(GridSlotFollowPresetId),
-				},
-			],
-			keywords: ['grid', 'intech', 'fader', 'pickup', 'rotary', 'slot'],
-		},
+		gridSection(
+			'grid-slot-select',
+			'Intech Grid: pick channel and mix (rotary)',
+			"Turn to pick the channel, press, turn to pick the mix (LR, mixes, groups, FX sends, matrices). Each mix's master sits between its last channel and its first. Hold for a second: return to indent.",
+			GridSlotSelectPresetId,
+			['rotary', 'channel', 'mix', 'master'],
+		),
+		gridSection(
+			'grid-slot-menu',
+			'Intech Grid: pick menu (rotary)',
+			"Turn through the items switched on in the button's action (channel and mix to start; processing too if you switch it on), press to go into one, turn to change it, press to set it. The line being used is highlighted (red while the rotary changes a value). Hold for a second: return to indent.",
+			GridSlotMenuPresetId,
+			['rotary', 'menu', 'channel', 'mix', 'hpf', 'gain'],
+		),
+		gridSection(
+			'grid-slot-fader',
+			'Intech Grid: fader with pickup',
+			"Link the Grid fader's value to custom:grid_fader_N_midi_value on the Grid surface settings, with its value update interval at 0 and movement per rotate step at 1 (see the help). Rotate right holds a copy of the action: swap it for Button: Trigger rotate (this button, -1) by hand.",
+			GridSlotFaderPresetId,
+			['fader', 'pickup', 'level', 'indent'],
+		),
+		gridSection(
+			'grid-slot-rotary-level',
+			'Intech Grid: rotary level',
+			'For a normal (endless) rotary: each turn step moves the level from wherever the desk is now, so nothing jumps. Indents stop it; press (or hold) to return to the indent.',
+			GridSlotRotaryLevelPresetId,
+			['rotary', 'level', 'encoder', 'indent'],
+		),
+		gridSection(
+			'grid-slot-follow',
+			'Intech Grid: follow the selected channel',
+			'Press to make the slot follow the channel selected on the desk (over the A&H remote link), press again to stop.',
+			GridSlotFollowPresetId,
+			['follow', 'selected', 'sel'],
+		),
 		{
 			id: 'channel-processing',
 			name: 'Channel processing (A&H remote link)',

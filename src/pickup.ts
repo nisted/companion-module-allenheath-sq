@@ -1,4 +1,5 @@
 import type { sqInstance } from './instance.js'
+import type { Look } from './led-look.js'
 import { type Level, levelFromNRPNData, nrpnDataFromLevel } from './mixer/level.js'
 import type { NRPN } from './mixer/nrpn/nrpn.js'
 import { splitNRPN } from './mixer/nrpn/nrpn.js'
@@ -33,7 +34,7 @@ import { splitNRPN } from './mixer/nrpn/nrpn.js'
 
 /** The feedback ids the pickup ticker refreshes (see feedbacks/schemas/grid.ts) */
 const PICKUP_LED_FEEDBACK_ID = 'fader_pickup_led'
-const LEVEL_THRESHOLD_FEEDBACK_ID = 'level_threshold_led'
+const INDENT_LED_FEEDBACK_ID = 'indent_led'
 
 export const DEFAULT_BAND = 3
 export const DEFAULT_DWELL_MS = 1000
@@ -54,6 +55,37 @@ const ECHO_WINDOW_MS = 1500
 
 /** A level NRPN as "MSB.LSB", the same as in its `level_MSB.LSB` variable */
 type LevelKey = `${number}.${number}`
+
+/** An indent: a level you can feel, with its LED look */
+export interface Indent {
+	/** dB, or -90 for -inf */
+	db: number
+	look: Look
+	/** The button's "return to" indent */
+	returnTo: boolean
+}
+
+/** The indents a button set for a level, and how they behave */
+export interface IndentSettings {
+	indents: Indent[]
+	/** Grid fader: snap to an indent within this many fader steps */
+	snapSteps: number
+	/** Rotary level: extra steps to push past an indent */
+	holdSteps: number
+}
+
+/** How close (dB) the desk level has to be to an indent to count as on it */
+const ON_INDENT_DB = 0.05
+
+/** The dB of a level, -inf as -90 */
+function levelDb(level: Level): number {
+	return level === '-inf' ? -90 : level
+}
+
+/** The level at a dB, -90 and below as -inf */
+export function dbLevel(db: number): Level {
+	return db <= -90 ? '-inf' : Math.min(10, db)
+}
 
 /** The pickup key for a level NRPN */
 export function levelKey(nrpn: NRPN<'level'>): LevelKey {
@@ -92,7 +124,7 @@ interface PickupState {
 	apply: ((position: number) => void) | undefined
 }
 
-export type PickupLed = 'below' | 'above' | 'catch' | 'tracking' | 'releasedBelow' | 'releasedAbove'
+export type PickupLed = 'below' | 'above' | 'catch' | 'tracking' | 'releasedBelow' | 'releasedAbove' | 'indent'
 
 /**
  * The level at a fader position 0-127 on the SQ's own fader (its audio taper),
@@ -105,7 +137,7 @@ export function positionToLevel(position: number): Level {
 }
 
 /** The 0-127 fader position of a level on the SQ's audio taper. */
-function levelToPosition(level: Level): number {
+export function levelToPosition(level: Level): number {
 	if (level === '-inf') return 0
 	const [vc, vf] = nrpnDataFromLevel(Math.max(-89.9, Math.min(10, level)), 'AudioTaper')
 	return vc + vf / 100
@@ -114,6 +146,12 @@ function levelToPosition(level: Level): number {
 class PickupManager {
 	readonly #instance: sqInstance
 	readonly #states = new Map<LevelKey, PickupState>()
+	/** The level each button (control) last drove, so moving it elsewhere lets go of the old one */
+	readonly #owners = new Map<string, LevelKey>()
+	/** The indents each level's buttons last set */
+	readonly #indents = new Map<LevelKey, IndentSettings>()
+	/** Rotary level: steps pushed against an indent so far */
+	readonly #held = new Map<LevelKey, number>()
 	readonly #tick: NodeJS.Timeout
 	#lastAnimated = 0
 	#lastCheck = 0
@@ -125,7 +163,7 @@ class PickupManager {
 			const now = Date.now()
 			if (now - this.#lastAnimated < ANIMATING_HOLD_MS || now - this.#lastCheck >= IDLE_CHECK_MS) {
 				this.#lastCheck = now
-				this.#instance.checkFeedbacks(PICKUP_LED_FEEDBACK_ID, LEVEL_THRESHOLD_FEEDBACK_ID)
+				this.#instance.checkFeedbacks(PICKUP_LED_FEEDBACK_ID, INDENT_LED_FEEDBACK_ID)
 			}
 		}, TICK_MS)
 	}
@@ -133,6 +171,95 @@ class PickupManager {
 	/** An LED feedback is showing a moving look: keep redrawing every tick for a while */
 	noteAnimating(): void {
 		this.#lastAnimated = Date.now()
+	}
+
+	/**
+	 * Let go of a level: back to waiting (not "released": the desk didn't
+	 * move it), so coming back to it means catching it again.
+	 */
+	forget(key: string): void {
+		const state = this.#states.get(key as LevelKey)
+		if (state === undefined) return
+		this.#stopDwell(state)
+		state.phase = 'waiting'
+		state.released = false
+		state.recentSent = []
+		state.outsideSince = undefined
+		this.#instance.checkFeedbacks(PICKUP_LED_FEEDBACK_ID)
+	}
+
+	/** A button drove `key`: if it last drove another level, let go of that one */
+	#own(owner: string | undefined, key: LevelKey): void {
+		if (owner === undefined) return
+		const before = this.#owners.get(owner)
+		if (before !== undefined && before !== key) this.forget(before)
+		this.#owners.set(owner, key)
+	}
+
+	/** Remember the indents a button uses for a level */
+	setIndents(key: LevelKey, settings: IndentSettings): void {
+		this.#indents.set(key, settings)
+	}
+
+	/** The indents last set for a level */
+	indents(key: LevelKey): IndentSettings | undefined {
+		return this.#indents.get(key)
+	}
+
+	/** The indent the desk level is sitting on, if any */
+	onIndent(key: LevelKey): { index: number; indent: Indent } | null {
+		const level = this.deskLevel(key)
+		const settings = this.#indents.get(key)
+		if (level === undefined || settings === undefined) return null
+		const db = levelDb(level)
+		const index = settings.indents.findIndex((i) => Math.abs(i.db - db) <= ON_INDENT_DB)
+		return index < 0 ? null : { index, indent: settings.indents[index] }
+	}
+
+	/** Grid fader: a position inside an indent's snap zone sends exactly the indent's level */
+	snap(key: LevelKey, position: number): Level | null {
+		const settings = this.#indents.get(key)
+		if (settings === undefined) return null
+		for (const indent of settings.indents) {
+			if (Math.abs(levelToPosition(dbLevel(indent.db)) - position) <= settings.snapSteps) return dbLevel(indent.db)
+		}
+		return null
+	}
+
+	/**
+	 * Rotary level: where one turn step takes the level.  Steps `steps` fader
+	 * steps along the SQ's taper from the desk level; an indent stops it, and it
+	 * takes the hold steps (pushing the same way) to get past.  Null if the
+	 * desk level isn't known yet.
+	 */
+	turn(key: LevelKey, steps: number): Level | null {
+		const level = this.deskLevel(key)
+		if (level === undefined) return null
+		const settings = this.#indents.get(key)
+		const from = levelToPosition(level)
+		const to = Math.max(0, Math.min(127, from + steps))
+		if (settings === undefined || settings.indents.length === 0) {
+			this.#held.delete(key)
+			return positionToLevel(to)
+		}
+		const db = levelDb(level)
+		const on = settings.indents.find((i) => Math.abs(i.db - db) <= ON_INDENT_DB)
+		if (on !== undefined) {
+			const pushed = (this.#held.get(key) ?? 0) + 1
+			if (pushed <= settings.holdSteps) {
+				this.#held.set(key, pushed)
+				return level
+			}
+		}
+		this.#held.delete(key)
+		// Stop at the first indent crossed on the way
+		const crossed = settings.indents
+			.filter((i) => i !== on)
+			.map((i) => ({ indent: i, at: levelToPosition(dbLevel(i.db)) }))
+			.filter(({ at }) => (steps > 0 ? at > from && at <= to : at < from && at >= to))
+			.sort((a, b) => (steps > 0 ? a.at - b.at : b.at - a.at))[0]
+		if (crossed !== undefined) return dbLevel(crossed.indent.db)
+		return to === 0 ? '-inf' : positionToLevel(to)
 	}
 
 	destroy(): void {
@@ -216,7 +343,14 @@ class PickupManager {
 	 * A new fader position has arrived. Returns true if it should be sent to the
 	 * SQ now. `apply` is kept so the level can be sent when the dwell completes.
 	 */
-	handle(key: LevelKey, incoming: number, settings: PickupSettings, apply: (position: number) => void): boolean {
+	handle(
+		key: LevelKey,
+		incoming: number,
+		settings: PickupSettings,
+		apply: (position: number) => void,
+		owner?: string,
+	): boolean {
+		this.#own(owner, key)
 		const state = this.#state(key)
 		state.apply = apply
 		state.settings = settings
@@ -274,11 +408,18 @@ class PickupManager {
 	 * Which LED state to show for a fader currently at `incoming`, with the
 	 * fader position and how far (fader steps) it is from the desk fader.
 	 */
-	ledState(key: LevelKey, incoming: number | undefined): { led: PickupLed; position: number; distance: number } {
+	ledState(
+		key: LevelKey,
+		incoming: number | undefined,
+	): { led: PickupLed; position: number; distance: number; indent?: Indent } {
 		const state = this.#states.get(key)
 		const position = Math.max(0, Math.min(127, incoming ?? state?.lastIn ?? 0))
 
-		if (state?.phase === 'tracking') return { led: 'tracking', position, distance: 0 }
+		if (state?.phase === 'tracking') {
+			const on = this.onIndent(key)
+			if (on !== null) return { led: 'indent', position, distance: 0, indent: on.indent }
+			return { led: 'tracking', position, distance: 0 }
+		}
 
 		const deskLevel = this.deskLevel(key)
 		const desk = deskLevel === undefined ? position : levelToPosition(deskLevel)

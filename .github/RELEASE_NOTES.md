@@ -1,6 +1,23 @@
 SQ Rebel: the official Allen & Heath SQ module 4.0.0-rc1, plus the Rebel additions. Pre-release.
 
-**Don't switch a connection on the official 4.0 module over to this one** (upgrade script order). Connections on 3.1.0, 3.1.1-grid.7, 4.0.0-rc1-grid.1 or grid.2 are fine.
+**Don't switch a connection on the official 4.0 module over to this one** (upgrade script order). Connections on 3.1.0, 3.1.1-grid.7, 4.0.0-rc1-grid.1, grid.2 or grid.3 are fine.
+
+New in 4.0.0-rc1-grid.4
+
+- **A latch belongs to its button**: move a fader button to another channel or mix and its old latch lets go, so coming back can't jump the desk.
+- **Indents**: up to four per fader or rotary, each with a level, its own LED look and a "return to" tick. A Grid fader snaps to them (±2 steps), a rotary stops on them (3 extra steps to push past), and a press or long press returns to one.
+- **Rotary level** action and presets for endless rotaries: steps from the desk's level, never jumps. Press and long press dropdown: return to indent, channel mute, assign to mix, -inf, select, PFL, follow.
+- **Pick menu** preset: one rotary for channel, mix and input processing, the line in use highlighted (layered button).
+- **Groups, FX sends and matrices** in the mix lists, and every mix's **master** in the channel lists.
+- **Default LED looks on the connection page**, with new white and purple defaults (red, orange, yellow and green kept for the indents); speed-up starts within 60 steps.
+- **Fader presets** read the fader with `getVariable('custom', ...)` (Companion leaves it alone on drop), and prefill the hidden channel and mix fields with your `grid_fader_N_midi_channel` / `_mix` variables. Rotate right carries a headline asking you to swap it for Button: Trigger rotate (presets can't carry that).
+- **Upgrade**: grid.3 fader buttons whose value was rewritten to `parseVariables("$(SQ:...)")` are fixed.
+- **Presets**: SQ Rebel's sections first, one per preset type, left to right by Grid slot.
+- **A&H link capture** to a file, with a mark action, for mapping AMM and anything else not yet known.
+- **Level at target LED removed** (indents do its job).
+- Fuller tooltips, and a step-by-step Intech Grid set-up in the help.
+
+Not tried on a desk yet: Select (built from the desk's own selection message) and assign toggling (sent the way the SQ toggles mutes).
 
 New in 4.0.0-rc1-grid.3
 

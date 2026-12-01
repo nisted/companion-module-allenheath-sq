@@ -7,9 +7,15 @@ import type {
 } from '@companion-module/base'
 import { optionText } from '../actions/grid-level.js'
 import { connectionFieldIds } from '../config.js'
-import { pickupLookDefaultValues, PickupLooks, targetLookDefaultValues, TargetLook } from '../feedbacks/grid-looks.js'
-import { GridFeedbackId, GridFeedbackTrackingBrightnessOptionId, TargetLookPrefix } from '../feedbacks/schemas/grid.js'
+import { pickupLookDefaultValues, targetLookDefaultValues, TargetLook } from '../feedbacks/grid-looks.js'
+import {
+	GridFeedbackId,
+	GridFeedbackTrackingBrightnessOptionId,
+	TargetLookPrefix,
+	LevelAtTargetLedId,
+} from '../feedbacks/schemas/grid.js'
 import { type LookDefaults, lookIds, parseColour } from '../led-look.js'
+import { indentDefaultValues } from '../indents.js'
 import { DEFAULT_FLASH_MS } from '../pickup.js'
 
 /*
@@ -99,15 +105,27 @@ function moveState(
 	if (oldFlashId !== null) delete options[oldFlashId]
 }
 
+/**
+ * The pickup LED's defaults when grid.2 came out (red below and above, green
+ * catching, white tracking), which the old colour options are compared with.
+ * Fixed here, so later changes to the defaults don't change this upgrade.
+ */
+const Grid2Defaults: Record<'below' | 'above' | 'catch' | 'tracking', LookDefaults> = {
+	below: { effect: 'flash', colours: [0xff0000, 0, 0, 0], rateMs: DEFAULT_FLASH_MS, underneath: false },
+	above: { effect: 'solid', colours: [0xff0000, 0, 0, 0], rateMs: DEFAULT_FLASH_MS, underneath: false },
+	catch: { effect: 'solid', colours: [0x00ff00, 0, 0, 0], rateMs: DEFAULT_FLASH_MS, underneath: false },
+	tracking: { effect: 'solid', colours: [0xffffff, 0, 0, 0], rateMs: DEFAULT_FLASH_MS, underneath: false },
+}
+
 /** The Grid LED feedbacks: old colour/flash options become the new looks */
 export function tryUpgradeGridLedLooks(feedback: CompanionMigrationFeedback): boolean {
 	const options = feedback.options
 	if (feedback.feedbackId === GridFeedbackId.PickupLed) {
 		if (options.belowCustom !== undefined) return false
-		moveState(options, 'below', 'belowColour', 'belowFlash', PickupLooks.below.defaults, true)
-		moveState(options, 'above', 'aboveColour', 'aboveFlash', PickupLooks.above.defaults, false)
-		moveState(options, 'catch', 'catchColour', null, PickupLooks.catch.defaults, false)
-		moveState(options, 'tracking', 'trackingColour', null, PickupLooks.tracking.defaults, false)
+		moveState(options, 'below', 'belowColour', 'belowFlash', Grid2Defaults.below, true)
+		moveState(options, 'above', 'aboveColour', 'aboveFlash', Grid2Defaults.above, false)
+		moveState(options, 'catch', 'catchColour', null, Grid2Defaults.catch, false)
+		moveState(options, 'tracking', 'trackingColour', null, Grid2Defaults.tracking, false)
 		delete options.flashMs
 		if (options[GridFeedbackTrackingBrightnessOptionId] === undefined) {
 			options[GridFeedbackTrackingBrightnessOptionId] = value(true)
@@ -116,7 +134,7 @@ export function tryUpgradeGridLedLooks(feedback: CompanionMigrationFeedback): bo
 		return true
 	}
 
-	if (feedback.feedbackId === GridFeedbackId.LevelAtTargetLed) {
+	if (feedback.feedbackId === LevelAtTargetLedId) {
 		if (options[`${TargetLookPrefix}Custom`] !== undefined) return false
 		const id = lookIds(TargetLookPrefix)
 		const colour = options.colour
@@ -160,5 +178,35 @@ export function tryAddGridSlotToLevelAction(action: CompanionMigrationAction): b
 export function tryAddGridSlotToPickupLed(feedback: CompanionMigrationFeedback): boolean {
 	if (feedback.feedbackId !== GridFeedbackId.PickupLed || feedback.options.gridSlot !== undefined) return false
 	feedback.options.gridSlot = value('none')
+	return true
+}
+
+/*
+ * Upgrades for SQ Rebel 4.0.0-rc1-grid.4.
+ */
+
+/** Level actions get the indent options (all off), so Companion 5 runs them (it skips any blank option) */
+export function tryAddIndentsToLevelAction(action: CompanionMigrationAction): boolean {
+	if (action.actionId !== 'chlev_to_mix_value' || action.options.indent1On !== undefined) return false
+	fillDefaults(action.options, indentDefaultValues('fader'))
+	return true
+}
+
+/**
+ * grid.3 fader presets read the fader with `parseVariables("$(cus" + "tom:grid_fader_N_midi_value)")`,
+ * which Companion rewrote to `parseVariables("$(<connection>:grid_fader_N_midi_value)")` when the
+ * preset was dropped (so it read nothing).  Exactly that, and nothing hand-edited, becomes
+ * `getVariable('custom', 'grid_fader_N_midi_value')`.
+ */
+export function tryFixGrid3FaderValue(action: CompanionMigrationAction): boolean {
+	if (action.actionId !== 'chlev_to_mix_value') return false
+	const value = action.options.value
+	if (value === undefined || !value.isExpression || typeof value.value !== 'string') return false
+	const match =
+		/^parseVariables\("\$\((?:[^:"()]+|cus" \+ "tom|[^:"()]+" \+ "tom):(grid_fader_\d+_midi_value)\)"\)$/.exec(
+			value.value.trim(),
+		)
+	if (match === null) return false
+	action.options.value = { isExpression: true, value: `getVariable('custom', '${match[1]}')` }
 	return true
 }

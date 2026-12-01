@@ -35,6 +35,8 @@ import { tryUpdateAllLRMixEncodings } from '../mixer/lr.js'
 import {
 	tryAddGridSlotToLevelAction,
 	tryAddGridSlotToPickupLed,
+	tryAddIndentsToLevelAction,
+	tryFixGrid3FaderValue,
 	tryFillConnectionSetOptions,
 	tryUpgradeGridLedLooks,
 } from './rebel.js'
@@ -95,4 +97,9 @@ export const UpgradeScripts = [
 	// level actions and pickup LEDs, so they keep using their fields).
 	ActionUpdater(tryAddGridSlotToLevelAction),
 	FeedbackUpdater(tryAddGridSlotToPickupLed),
+
+	// SQ Rebel 4.0.0-rc1-grid.4: indent options on level actions (all off),
+	// and grid.3 fader buttons' broken parseVariables() value fixed.
+	ActionUpdater(tryAddIndentsToLevelAction),
+	ActionUpdater(tryFixGrid3FaderValue),
 ] satisfies UpgradeScript[]

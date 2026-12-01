@@ -41,12 +41,14 @@ export interface LookDefaults {
 	colours: [number, number, number, number]
 	rateMs: number
 	underneath: boolean
+	/** Speed up on approach (waiting states), if it does by default */
+	approach?: { fastestMs: number; fromSteps: number } | null
 }
 
 const MinRateMs = 40
 const MaxRateMs = 10000
 const DefaultApproachFastestMs = 60
-const DefaultApproachFromSteps = 40
+const DefaultApproachFromSteps = 60
 
 const EffectChoices: { id: LookEffect; label: string }[] = [
 	{ id: 'solid', label: 'Solid' },
@@ -198,7 +200,7 @@ export function lookOptions(
 				type: 'checkbox',
 				id: id.approach,
 				label: `${label}: speed up as the Grid fader gets closer`,
-				default: false,
+				default: defaults.approach != null,
 				disableAutoExpression: true,
 				isVisibleExpression: moving,
 				tooltip: 'The effect runs faster the closer the Grid fader gets to the desk fader.',
@@ -207,24 +209,26 @@ export function lookOptions(
 				type: 'number',
 				id: id.approachFastest,
 				label: `${label}: fastest rate (ms), right next to the desk fader`,
-				default: DefaultApproachFastestMs,
+				default: defaults.approach?.fastestMs ?? DefaultApproachFastestMs,
 				min: MinRateMs,
 				max: MaxRateMs,
 				isVisibleExpression: `${moving} && $(options:${id.approach})`,
 				allowInvalidValues: true,
-				expressionDescription: `A number from ${MinRateMs} to ${MaxRateMs}. Anything else uses the default (${DefaultApproachFastestMs}).`,
+				tooltip: `How fast the effect runs when the Grid fader is right on the desk fader. ${MinRateMs} (the fastest the LED can go) to ${MaxRateMs} ms.`,
+				expressionDescription: `A number from ${MinRateMs} to ${MaxRateMs}. Anything else uses the default (${defaults.approach?.fastestMs ?? DefaultApproachFastestMs}).`,
 			},
 			{
 				type: 'number',
 				id: id.approachFrom,
 				label: `${label}: start speeding up within (fader steps, of 127)`,
-				default: DefaultApproachFromSteps,
+				default: defaults.approach?.fromSteps ?? DefaultApproachFromSteps,
 				min: 1,
 				max: 127,
 				isVisibleExpression: `${moving} && $(options:${id.approach})`,
 				allowInvalidValues: true,
-				tooltip: 'Further away than this, the effect runs at the normal rate.',
-				expressionDescription: `A number from 1 to 127. Anything else uses the default (${DefaultApproachFromSteps}).`,
+				tooltip:
+					'How close (in fader steps, of 127) the Grid fader has to get before the effect starts speeding up. Further away it runs at the normal rate; inside, it speeds up evenly to the fastest rate as the faders meet.',
+				expressionDescription: `A number from 1 to 127. Anything else uses the default (${defaults.approach?.fromSteps ?? DefaultApproachFromSteps}).`,
 			},
 		)
 	}
@@ -251,9 +255,9 @@ export function lookDefaultValues(
 		[id.underneath]: defaults.underneath,
 	}
 	if (extras.approach === true) {
-		values[id.approach] = false
-		values[id.approachFastest] = DefaultApproachFastestMs
-		values[id.approachFrom] = DefaultApproachFromSteps
+		values[id.approach] = defaults.approach != null
+		values[id.approachFastest] = defaults.approach?.fastestMs ?? DefaultApproachFastestMs
+		values[id.approachFrom] = defaults.approach?.fromSteps ?? DefaultApproachFromSteps
 	}
 	return values
 }
@@ -325,22 +329,33 @@ function isEffect(value: JsonValue | undefined): value is LookEffect {
 	return EffectChoices.some((choice) => choice.id === value)
 }
 
-/** Read one LED state's look from a feedback's options */
+/** A look from its defaults */
+export function defaultLook(defaults: LookDefaults): Look {
+	const count = defaults.effect === 'solid' ? 1 : 2
+	return {
+		effect: defaults.effect,
+		colours: defaults.colours.slice(0, count),
+		rateMs: defaults.rateMs,
+		underneath: defaults.underneath,
+		approach: defaults.effect === 'solid' ? null : (defaults.approach ?? null),
+	}
+}
+
+/**
+ * Read one LED state's look from a feedback's (or action's) options.  While
+ * Customise is off, `fallback` (the connection page's default for the state)
+ * is used, or the built-in default without one.
+ */
 export function readLook(
 	options: Record<string, JsonValue | undefined>,
 	prefix: string,
 	defaults: LookDefaults,
 	extras: LookExtras = {},
+	fallback?: Look,
 ): Look {
 	const id = lookIds(prefix)
 	if (options[id.custom] !== true) {
-		return {
-			effect: defaults.effect,
-			colours: defaults.effect === 'solid' ? [defaults.colours[0]] : defaults.colours.slice(0, 2),
-			rateMs: defaults.rateMs,
-			underneath: defaults.underneath,
-			approach: null,
-		}
+		return fallback ?? defaultLook(defaults)
 	}
 
 	const effectOption = options[id.effect]
@@ -354,8 +369,18 @@ export function readLook(
 	const approach =
 		extras.approach === true && effect !== 'solid' && options[id.approach] === true
 			? {
-					fastestMs: parseNumber(options[id.approachFastest], DefaultApproachFastestMs, MinRateMs, MaxRateMs),
-					fromSteps: parseNumber(options[id.approachFrom], DefaultApproachFromSteps, 1, 127),
+					fastestMs: parseNumber(
+						options[id.approachFastest],
+						defaults.approach?.fastestMs ?? DefaultApproachFastestMs,
+						MinRateMs,
+						MaxRateMs,
+					),
+					fromSteps: parseNumber(
+						options[id.approachFrom],
+						defaults.approach?.fromSteps ?? DefaultApproachFromSteps,
+						1,
+						127,
+					),
 				}
 			: null
 

@@ -1,3 +1,4 @@
+import type { JsonValue } from '@companion-module/base'
 import type { Equal, Expect } from 'type-testing'
 import type { LevelSetSinkOptionId, LevelSetSourceOptionId } from './level.js'
 
@@ -53,7 +54,10 @@ type GridLevelFromValueOptions = {
 	[GridPickupDwellOptionId]: LenientNumber
 	[GridPickupReleaseBandOptionId]: LenientNumber
 	[GridPickupReleaseTimeOptionId]: LenientNumber
-}
+} & IndentAndLookOptions
+
+/** The indents' options (see indents.ts), including their looks */
+type IndentAndLookOptions = { [key: string]: JsonValue | undefined }
 
 /** The Grid level action. */
 export type GridLevelActions = {

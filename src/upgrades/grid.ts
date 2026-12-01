@@ -13,7 +13,12 @@ import {
 	GridPickupReleaseTimeOptionId,
 } from '../actions/schemas/grid-level.js'
 import { LevelSetSinkOptionId, LevelSetSourceOptionId } from '../actions/schemas/level.js'
-import { GridFeedbackId, GridFeedbackInputChannelOptionId, GridFeedbackMixOptionId } from '../feedbacks/schemas/grid.js'
+import {
+	GridFeedbackId,
+	GridFeedbackInputChannelOptionId,
+	GridFeedbackMixOptionId,
+	LevelAtTargetLedId,
+} from '../feedbacks/schemas/grid.js'
 import { DEFAULT_BAND, DEFAULT_DWELL_MS, DEFAULT_FLASH_MS, DEFAULT_RELEASE_BAND } from '../pickup.js'
 import { LR } from '../types.js'
 import type { OldCompanionMigrationAction, OldCompanionMigrationFeedback } from './types.js'
@@ -39,7 +44,7 @@ const Grid7ChannelOptionId = 'channel'
 const Grid7MixOptionId = 'mix'
 
 const GridLevelActionIds: readonly string[] = Object.values(GridLevelActionId)
-const GridFeedbackIds: readonly string[] = Object.values(GridFeedbackId)
+const GridFeedbackIds: readonly string[] = [GridFeedbackId.PickupLed, LevelAtTargetLedId]
 
 /** An old option value as text, as grid.7's upgrade read it */
 function jsonAsText(value: JsonValue): string {
@@ -180,7 +185,7 @@ export function tryUpgradeGridFeedbackTo4(feedback: CompanionMigrationFeedback):
 
 	moveChannelMix(options, GridFeedbackInputChannelOptionId, GridFeedbackMixOptionId)
 	numberFromText(options, 'flashMs', DEFAULT_FLASH_MS)
-	if (feedback.feedbackId === GridFeedbackId.LevelAtTargetLed) {
+	if (feedback.feedbackId === LevelAtTargetLedId) {
 		numberFromText(options, 'targetBand', 0.5)
 	}
 	return true

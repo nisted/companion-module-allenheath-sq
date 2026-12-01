@@ -6,11 +6,11 @@ import type {
 } from '@companion-module/base'
 import { type AHParamId, AHParamIds, AHParams } from '../ahlink/params.js'
 import { MaxGridSlots } from '../config.js'
-import { parseMix } from '../grid-slots.js'
+import { parseChannel, parseMix } from '../grid-slots.js'
 import type { sqInstance } from '../instance.js'
 import { parseNumber } from '../led-look.js'
 import type { Rebel } from '../rebel.js'
-import { LR } from '../types.js'
+import { extraChannelChoices, mixChoices } from '../targets.js'
 import { channelChoiceLabel, optionText } from './grid-level.js'
 import {
 	AHAmountOptionId,
@@ -80,6 +80,8 @@ function paramOption<Id extends string>(id: Id, choices: DropdownChoice[]): Comp
 		default: String(choices[0].id),
 		choices,
 		minChoicesForSearch: 0,
+		tooltip:
+			"Which of the channel's settings. Gate, compressor and PEQ are on/off only (their other settings aren't mapped over the A&H remote link yet).",
 	}
 }
 
@@ -94,6 +96,7 @@ function slotOption<Id extends string>(id: Id, rebel: Rebel | null): CompanionIn
 		max,
 		asInteger: true,
 		allowInvalidValues: true,
+		tooltip: `Which Grid slot (1 to ${max}; the number of slots is set on the connection page). Grid slot 1 is the first preset in each Intech Grid section, slot 2 the next, and so on.`,
 		expressionDescription: `A Grid slot number, 1 to ${max}.`,
 	}
 }
@@ -150,6 +153,7 @@ export function rebelActions(instance: sqInstance): CompanionActionDefinitions<R
 						{ id: 'on', label: 'On' },
 						{ id: 'off', label: 'Off' },
 					],
+					tooltip: 'Toggle flips it from whatever the desk last reported (off if not known yet).',
 				},
 			],
 			callback: ({ options }) => {
@@ -183,6 +187,8 @@ export function rebelActions(instance: sqInstance): CompanionActionDefinitions<R
 						{ id: 'up', label: 'Up by' },
 						{ id: 'down', label: 'Down by' },
 					],
+					tooltip:
+						"Set to: the amount is the new value. Up by / down by: steps from the desk's current value (put them on rotate right and left). The desk's limits always apply.",
 				},
 				{
 					type: 'number',
@@ -230,21 +236,28 @@ export function rebelActions(instance: sqInstance): CompanionActionDefinitions<R
 				'Sets which channel and mix a Grid slot controls. Leave either as "Leave as is" to change only the other.',
 			options: [
 				slotOption(GridSlotOptionId, rebel),
-				ahChannelOption(GridSlotChannelOptionId, instance, [{ id: 'keep', label: 'Leave as is' }]),
+				{
+					...ahChannelOption(GridSlotChannelOptionId, instance, [{ id: 'keep', label: 'Leave as is' }]),
+					choices: [
+						...ahChannelOption(GridSlotChannelOptionId, instance, [{ id: 'keep', label: 'Leave as is' }]).choices,
+						...(instance.mixer ? extraChannelChoices(instance.mixer.model) : []),
+					],
+					tooltip:
+						"The slot's channel: an input channel, the desk's selected channel (sel), the mix's own master, or for a matrix one of its sources (LR, a mix or a group). Typed values and expressions work too.",
+					expressionDescription: 'An input channel number, sel, MASTER, or for a matrix LR, MIX n or GRP n; or keep.',
+				},
 				{
 					type: 'dropdown',
 					label: 'Mix',
 					id: GridSlotMixOptionId,
 					default: 'keep',
-					choices: [
-						{ id: 'keep', label: 'Leave as is' },
-						{ id: LR, label: 'LR' },
-						...Array.from({ length: rebel?.mixes ?? 12 }, (_, i) => ({ id: i + 1, label: `Mix ${i + 1}` })),
-					],
+					choices: [{ id: 'keep', label: 'Leave as is' }, ...(instance.mixer ? mixChoices(instance.mixer.model) : [])],
 					minChoicesForSearch: 0,
 					allowCustom: true,
 					allowInvalidValues: true,
-					expressionDescription: 'LR, a mix number, or keep.',
+					tooltip:
+						"Where the level goes: LR, a mix, a group, an FX send or a matrix. If the slot's channel isn't in the new mix (an input channel in a group, say), the slot moves to that mix's first channel.",
+					expressionDescription: 'LR, a mix number, GRP n, FX n, MTX n, or keep.',
 				},
 			],
 			callback: ({ options }) => {
@@ -253,10 +266,19 @@ export function rebelActions(instance: sqInstance): CompanionActionDefinitions<R
 				if (n === null) return
 				const channelText = optionText(options[GridSlotChannelOptionId])
 				const mixText = optionText(options[GridSlotMixOptionId])
-				const ch = channelText === 'keep' ? null : channel(channelText, `Grid slot ${n}`)
-				const mix = mixText === 'keep' ? null : parseMix(mixText, rebel.mixes)
+				const model = instance.mixer?.model
+				if (model === undefined) return
+				const ch =
+					channelText === 'keep'
+						? null
+						: channelText.toLowerCase() === SelectedChannel
+							? channel(channelText, `Grid slot ${n}`)
+							: parseChannel(channelText, model)
+				if (channelText !== 'keep' && ch === null)
+					warnOnce(instance, `Grid slot ${n}: channel "${channelText}" isn't a channel, MASTER or a matrix source`)
+				const mix = mixText === 'keep' ? null : parseMix(mixText, model)
 				if (mixText !== 'keep' && mix === null)
-					warnOnce(instance, `Grid slot ${n}: mix "${mixText}" isn't LR or a mix number`)
+					warnOnce(instance, `Grid slot ${n}: mix "${mixText}" isn't LR, a mix, GRP n, FX n or MTX n`)
 				rebel.setSlot(n, ch, mix)
 			},
 		},
@@ -273,8 +295,10 @@ export function rebelActions(instance: sqInstance): CompanionActionDefinitions<R
 					default: 'channel',
 					choices: [
 						{ id: 'channel', label: 'Channel' },
-						{ id: 'mix', label: 'Mix (LR, Mix 1 ...)' },
+						{ id: 'mix', label: 'Mix (LR, mixes, groups, FX sends, matrices)' },
 					],
+					tooltip:
+						"Channel: through the mix's channels, with its master between the last and the first. Mix: through LR, the mixes, groups, FX sends and matrices; if the channel isn't in the new mix, the slot moves to that mix's first channel.",
 				},
 				{
 					type: 'number',
@@ -285,7 +309,7 @@ export function rebelActions(instance: sqInstance): CompanionActionDefinitions<R
 					max: 64,
 					asInteger: true,
 					allowInvalidValues: true,
-					tooltip: '+1 for the next, -1 for the previous.',
+					tooltip: '+1 for the next, -1 for the previous (bigger numbers jump further), wrapping round at the ends.',
 					expressionDescription: 'A whole number, e.g. 1 or -1.',
 				},
 			],
@@ -313,6 +337,8 @@ export function rebelActions(instance: sqInstance): CompanionActionDefinitions<R
 						{ id: 'on', label: 'On' },
 						{ id: 'off', label: 'Off' },
 					],
+					tooltip:
+						"On: the slot's channel follows whatever is selected (SEL) on the desk, over the A&H remote link. Only on LR, mixes and FX sends (groups and matrices don't take input channels).",
 				},
 			],
 			callback: ({ options }) => {

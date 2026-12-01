@@ -35,6 +35,7 @@ export function rebelFeedbacks(instance: sqInstance): CompanionFeedbackDefinitio
 					default: String(SwitchParamChoices[0].id),
 					choices: SwitchParamChoices,
 					minChoicesForSearch: 0,
+					tooltip: 'Which on/off setting to show. Lit while it is on, as the desk reported over the A&H remote link.',
 				},
 			],
 			callback: ({ options }) => {

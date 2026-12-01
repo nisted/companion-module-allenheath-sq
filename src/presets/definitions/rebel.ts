@@ -1,4 +1,5 @@
 import type {
+	CompanionLayeredButtonPresetDefinition,
 	CompanionPresetDefinitions,
 	CompanionSimplePresetDefinition,
 	ExpressionOrValue,
@@ -6,6 +7,8 @@ import type {
 } from '@companion-module/base'
 import { type AHParamId, AHParamIds, AHParams } from '../../ahlink/params.js'
 import { pickupLookDefaultValues } from '../../feedbacks/grid-looks.js'
+import { MenuItemIds } from '../../grid-menu.js'
+import { indentDefaultValues } from '../../indents.js'
 import type { SQManifest } from '../../manifest.js'
 import { DEFAULT_BAND, DEFAULT_DWELL_MS, DEFAULT_RELEASE_BAND, DEFAULT_RELEASE_MS } from '../../pickup.js'
 import { Black, White } from '../../utils/colors.js'
@@ -25,21 +28,25 @@ const Yellow = 0xffcc00
 export const GridSlotSelectPresetId = (slot: number): string => `grid-slot-${slot}-select`
 export const GridSlotFaderPresetId = (slot: number): string => `grid-slot-${slot}-fader`
 export const GridSlotFollowPresetId = (slot: number): string => `grid-slot-${slot}-follow`
+export const GridSlotMenuPresetId = (slot: number): string => `grid-slot-${slot}-menu`
+export const GridSlotRotaryLevelPresetId = (slot: number): string => `grid-slot-${slot}-rotary-level`
 export const ProcessingSwitchPresetId = (id: AHParamId): string => `processing-switch-${id}`
 export const ProcessingRotaryPresetId = (id: AHParamId): string => `processing-rotary-${id}`
 export const SelectedChannelPresetId = 'processing-selected'
 
 /**
- * An expression reading the custom variable the Grid fader for a slot is
- * linked to (`custom:grid_fader_N_midi_value`, on the Grid surface's settings
- * page).  The name is split and joined inside `parseVariables()` because
- * Companion turns a plain `$(custom:...)` in a module's preset into
- * `$(<connection>:...)` when the preset is dropped on a button (found on
- * grid.2, 27 Nov).
+ * An expression reading one of the custom variables a Grid fader's slot is
+ * linked to (`custom:grid_fader_N_midi_value` and so on).  Companion turns
+ * every `$(name:...)` in a module's preset into `$(<connection>:...)` when the
+ * preset is dropped (its preset import rewrites them; grid.2 and grid.3 hit
+ * this), so the variable is read with `getVariable()`, which has no `$(` to
+ * rewrite (tested on Nige's Companion 5.1.3, 30 Nov).
  */
-function gridFaderValueExpression(slot: number): string {
-	return `parseVariables("$(cus" + "tom:grid_fader_${slot}_midi_value)")`
+function customVariableExpression(name: string): string {
+	return `getVariable('custom', '${name}')`
 }
+
+const HoldMs = 1000
 
 /** Short names for button text */
 const ShortName: Record<AHParamId, string> = {
@@ -60,6 +67,15 @@ const ShortName: Record<AHParamId, string> = {
 }
 
 type Simple = CompanionSimplePresetDefinition<SQManifest>
+type Layered = CompanionLayeredButtonPresetDefinition<SQManifest>
+
+/** A rotary press (or long press) for a Grid slot */
+function pressAction(slot: number, fn: string) {
+	return {
+		actionId: 'rotary_press' as const,
+		options: { gridSlot: v(slot), source: v(1), sink: v('LR'), function: v(fn) },
+	}
+}
 
 /** A rotary that picks a Grid slot's channel (step 1) and mix (step 2): press to switch */
 function slotSelectPreset(label: string, slot: number): Simple {
@@ -74,8 +90,22 @@ function slotSelectPreset(label: string, slot: number): Simple {
 		style: { text, size: 'auto', color: White, bgcolor: Black },
 		options: { stepAutoProgress: true },
 		steps: [
-			{ name: 'Channel', down: [], up: [], rotate_left: [step('channel', -1)], rotate_right: [step('channel', 1)] },
-			{ name: 'Mix', down: [], up: [], rotate_left: [step('mix', -1)], rotate_right: [step('mix', 1)] },
+			{
+				name: 'Channel',
+				down: [],
+				up: [],
+				rotate_left: [step('channel', -1)],
+				rotate_right: [step('channel', 1)],
+				[HoldMs]: { options: { runWhileHeld: true }, actions: [pressAction(slot, 'return')] },
+			},
+			{
+				name: 'Mix',
+				down: [],
+				up: [],
+				rotate_left: [step('mix', -1)],
+				rotate_right: [step('mix', 1)],
+				[HoldMs]: { options: { runWhileHeld: true }, actions: [pressAction(slot, 'return')] },
+			},
 		],
 		feedbacks: [
 			{ feedbackId: 'internal:buttonCurrentStep', options: { step: v(1) }, style: { bgcolor: DarkRed } },
@@ -92,35 +122,45 @@ function slotSelectPreset(label: string, slot: number): Simple {
  * is left blank, so it uses the value the action last had.
  */
 function slotFaderPreset(label: string, slot: number): Simple {
-	const level = {
+	const level = (headline?: string) => ({
 		actionId: 'chlev_to_mix_value' as const,
+		...(headline === undefined ? {} : { headline }),
 		options: {
 			gridSlot: v(slot),
-			source: v(1),
-			sink: v('LR'),
-			value: expr(gridFaderValueExpression(slot)),
+			source: expr(customVariableExpression(`grid_fader_${slot}_midi_channel`)),
+			sink: expr(customVariableExpression(`grid_fader_${slot}_midi_mix`)),
+			value: expr(customVariableExpression(`grid_fader_${slot}_midi_value`)),
 			valueType: v('position'),
 			pickup: v(true),
 			pickupBand: v(DEFAULT_BAND),
 			pickupDwell: v(DEFAULT_DWELL_MS),
 			pickupReleaseBand: v(DEFAULT_RELEASE_BAND),
 			pickupReleaseTime: v(DEFAULT_RELEASE_MS),
+			...Object.fromEntries(Object.entries(indentDefaultValues('fader')).map(([id, value]) => [id, v(value)])),
 		},
-	}
+	})
 	const looks = Object.fromEntries(Object.entries(pickupLookDefaultValues()).map(([id, value]) => [id, v(value)]))
 	const text = `$(${label}:grid${slot}_channel_label)\\n$(${label}:grid${slot}_mix_label)\\n$(${label}:grid${slot}_level) dB`
 	return {
 		type: 'simple',
 		name: `Grid slot ${slot}: fader`,
 		style: { text, size: 'auto', color: White, bgcolor: Black },
-		steps: [{ down: [], up: [], rotate_left: [level], rotate_right: [level] }],
+		steps: [
+			{
+				down: [],
+				up: [],
+				rotate_left: [level()],
+				// Presets can't hold Companion's "Button: Trigger rotate", so the same action sits on both sides
+				rotate_right: [level(RotateRightHeadline)],
+			},
+		],
 		feedbacks: [
 			{
 				feedbackId: 'fader_pickup_led',
 				options: {
 					gridSlot: v(slot),
-					inputChannel: v(1),
-					mix: v('LR'),
+					inputChannel: expr(customVariableExpression(`grid_fader_${slot}_midi_channel`)),
+					mix: expr(customVariableExpression(`grid_fader_${slot}_midi_mix`)),
 					value: v(''),
 					trackingBrightness: v(true),
 					...looks,
@@ -128,6 +168,109 @@ function slotFaderPreset(label: string, slot: number): Simple {
 			},
 		],
 	} as Simple
+}
+
+/** The rotate right level action's headline: replace it by hand with Trigger rotate */
+const RotateRightHeadline =
+	'****** Delete this action and replace with Button: Trigger rotate (this button, amount -1) ******'
+
+/** A normal rotary changing a Grid slot's level step by step, with indents */
+function slotRotaryLevelPreset(label: string, slot: number): Simple {
+	const turn = (direction: 'up' | 'down') => ({
+		actionId: 'rotary_level' as const,
+		options: {
+			gridSlot: v(slot),
+			source: v(1),
+			sink: v('LR'),
+			direction: v(direction),
+			steps: v(1),
+			...Object.fromEntries(Object.entries(indentDefaultValues('rotary')).map(([id, value]) => [id, v(value)])),
+		},
+	})
+	const text = `$(${label}:grid${slot}_channel_label)\\n$(${label}:grid${slot}_mix_label)\\n$(${label}:grid${slot}_level) dB`
+	return {
+		type: 'simple',
+		name: `Grid slot ${slot}: rotary level`,
+		style: { text, size: 'auto', color: White, bgcolor: Black },
+		steps: [
+			{
+				down: [],
+				up: [pressAction(slot, 'return')],
+				rotate_left: [turn('down')],
+				rotate_right: [turn('up')],
+				[HoldMs]: { options: { runWhileHeld: true }, actions: [pressAction(slot, 'return')] },
+			},
+		],
+		feedbacks: [
+			{
+				feedbackId: 'indent_led',
+				options: { gridSlot: v(slot), inputChannel: v(1), mix: v('LR') },
+			},
+		],
+	} as Simple
+}
+
+/** A rotary running a Grid slot's pick menu, the line being used highlighted */
+function slotMenuPreset(label: string, slot: number): Layered {
+	const menu = (event: 'left' | 'right' | 'press') => ({
+		actionId: 'grid_menu' as const,
+		options: {
+			slot: v(slot),
+			event: v(event),
+			...Object.fromEntries(MenuItemIds.map((item) => [`menu_${item}`, v(item === 'channel' || item === 'mix')])),
+			alsoShowMix: v(true),
+			alsoShowChannel: v(true),
+			alsoShowOther: v(true),
+		},
+	})
+	const variable = (name: string) => `$(${label}:grid${slot}_${name})`
+	const lit = (line: 1 | 2, adjusting: boolean) =>
+		expr(`${variable('menu_highlight')} == ${line} && ${adjusting ? '' : '!'}${variable('menu_adjusting')}`)
+	const highlight = (line: 1 | 2, adjusting: boolean) => ({
+		type: 'box' as const,
+		name: `Line ${line} ${adjusting ? 'changing' : 'highlight'}`,
+		x: 0,
+		y: line === 1 ? 0 : 50,
+		width: 100,
+		height: 50,
+		color: adjusting ? DarkRed : DarkBlue,
+		enabled: lit(line, adjusting),
+	})
+	const line = (n: 1 | 2) => ({
+		type: 'text' as const,
+		name: `Line ${n}`,
+		x: 0,
+		y: n === 1 ? 0 : 50,
+		width: 100,
+		height: 50,
+		text: variable(`menu_line${n}`),
+		color: White,
+		halign: 'center' as const,
+		valign: 'center' as const,
+	})
+	return {
+		type: 'layered',
+		name: `Grid slot ${slot}: pick menu`,
+		elements: [
+			{ type: 'box', name: 'Background', x: 0, y: 0, width: 100, height: 100, color: Black },
+			highlight(1, false),
+			highlight(1, true),
+			highlight(2, false),
+			highlight(2, true),
+			line(1),
+			line(2),
+		],
+		steps: [
+			{
+				down: [],
+				up: [menu('press')],
+				rotate_left: [menu('left')],
+				rotate_right: [menu('right')],
+				[HoldMs]: { options: { runWhileHeld: true }, actions: [pressAction(slot, 'return')] },
+			},
+		],
+		feedbacks: [],
+	} as unknown as Layered
 }
 
 /** Toggles whether a Grid slot follows the channel selected on the desk */
@@ -236,7 +379,9 @@ export function rebelPresets(label: string, slots: number): CompanionPresetDefin
 	const presets: CompanionPresetDefinitions<SQManifest> = {}
 	for (let slot = 1; slot <= slots; slot++) {
 		presets[GridSlotSelectPresetId(slot)] = slotSelectPreset(label, slot)
+		presets[GridSlotMenuPresetId(slot)] = slotMenuPreset(label, slot)
 		presets[GridSlotFaderPresetId(slot)] = slotFaderPreset(label, slot)
+		presets[GridSlotRotaryLevelPresetId(slot)] = slotRotaryLevelPreset(label, slot)
 		presets[GridSlotFollowPresetId(slot)] = slotFollowPreset(label, slot)
 	}
 	for (const id of AHParamIds) {

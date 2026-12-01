@@ -7,8 +7,14 @@ import type { Equal, Expect } from 'type-testing'
  */
 export const GridFeedbackId = {
 	PickupLed: 'fader_pickup_led',
-	LevelAtTargetLed: 'level_threshold_led',
+	IndentLed: 'indent_led',
 } as const
+
+/**
+ * The level-at-target LED, removed in grid.4 (indents supersede it).  Its id
+ * stays for the older upgrade scripts.
+ */
+export const LevelAtTargetLedId = 'level_threshold_led'
 
 export type GridFeedbackId = (typeof GridFeedbackId)[keyof typeof GridFeedbackId]
 
@@ -19,10 +25,6 @@ export const GridFeedbackMixOptionId = 'mix'
 export const GridFeedbackValueOptionId = 'value'
 /** Tracking: brightness follows the fader */
 export const GridFeedbackTrackingBrightnessOptionId = 'trackingBrightness'
-
-/** The level-at-target options */
-export const GridFeedbackTargetOptionId = 'target'
-export const GridFeedbackTargetBandOptionId = 'targetBand'
 
 /** The LED states of the pickup LED, as option id prefixes for their looks */
 export const PickupLookPrefixes = ['below', 'above', 'releasedBelow', 'releasedAbove', 'catch', 'tracking'] as const
@@ -46,10 +48,7 @@ type PickupLedOptions = GridFeedbackChannelMixOptions & {
 	[GridFeedbackTrackingBrightnessOptionId]: boolean
 } & LookOptions
 
-type LevelAtTargetLedOptions = GridFeedbackChannelMixOptions & {
-	[GridFeedbackTargetOptionId]: string
-	[GridFeedbackTargetBandOptionId]: number | string
-} & LookOptions
+type IndentLedOptions = GridFeedbackChannelMixOptions & LookOptions
 
 /** The Grid LED feedbacks. */
 export type GridFeedbacks = {
@@ -57,9 +56,9 @@ export type GridFeedbacks = {
 		type: 'advanced'
 		options: PickupLedOptions
 	}
-	[GridFeedbackId.LevelAtTargetLed]: {
+	[GridFeedbackId.IndentLed]: {
 		type: 'advanced'
-		options: LevelAtTargetLedOptions
+		options: IndentLedOptions
 	}
 }
 

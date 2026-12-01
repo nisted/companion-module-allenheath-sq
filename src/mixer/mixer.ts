@@ -715,6 +715,15 @@ export class Mixer {
 	 *   A calculator of the assign NRPN dictated by `source`, `sink`, and their
 	 *   types.
 	 */
+	/**
+	 * Toggle an assign (SQ Rebel): sent as an NRPN increment of 0, the way the
+	 * SQ toggles a mute.  The SQ MIDI protocol shows increment-to-toggle for
+	 * mutes; whether it toggles assigns the same way hasn't been tried yet.
+	 */
+	toggleAssign(nrpn: NRPN<'assign'>): void {
+		void this.sendCommands([this.#nrpnIncrement(nrpn, 0x00)])
+	}
+
 	#assignToSink(source: ZeroIndexed, active: boolean, sink: ZeroIndexed, calc: AssignNRPNCalculator): NRPNDataMessage {
 		const nrpn = calc.calculate(source, sink)
 		return this.#nrpnData(nrpn, 0, active ? 1 : 0)

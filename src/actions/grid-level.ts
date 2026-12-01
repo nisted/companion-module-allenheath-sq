@@ -6,12 +6,12 @@ import type {
 	JsonValue,
 } from '@companion-module/base'
 import type { sqInstance } from '../instance.js'
+import { indentOptions, readIndents } from '../indents.js'
 import { parseNumber } from '../led-look.js'
 import type { Level } from '../mixer/level.js'
 import type { Mixer } from '../mixer/mixer.js'
 import type { Model } from '../mixer/model.js'
 import type { NRPN } from '../mixer/nrpn/nrpn.js'
-import { LevelNRPNCalculator } from '../mixer/nrpn/source-to-sink.js'
 import {
 	DEFAULT_BAND,
 	DEFAULT_DWELL_MS,
@@ -36,8 +36,8 @@ import {
 	GridValueTypeOptionId,
 } from './schemas/grid-level.js'
 import { LevelSetSinkOptionId, LevelSetSourceOptionId } from './schemas/level.js'
-import { LR, LRStrip } from '../types.js'
-import { zeroIndexedNumber } from '../utils/indexed.js'
+import { extraChannelChoices, levelNRPNFor, mixChoices, parseChannelRef, parseMixRef } from '../targets.js'
+import { LR } from '../types.js'
 
 /** A channel's label for lists: `CH 16`, or `CH 16 - Kick` when the desk has given it a name */
 export function channelChoiceLabel(instance: sqInstance, channel: number): string {
@@ -59,6 +59,7 @@ export function gridInputChannelOption<Id extends string>(
 	for (let channel = 1; channel <= model.inputOutputCounts.inputChannel; channel++) {
 		choices.push({ id: channel, label: channelChoiceLabel(instance, channel) })
 	}
+	choices.push(...extraChannelChoices(model))
 	return {
 		type: 'dropdown',
 		label: 'Input channel',
@@ -70,8 +71,9 @@ export function gridInputChannelOption<Id extends string>(
 		// A bad channel does nothing and says so in the log (once), rather than
 		// Companion skipping it quietly.  "CH 16" typed or from a variable works too.
 		allowInvalidValues: true,
-		tooltip: 'Pick from the list, type a channel number, or flip the field to an expression, e.g. $(custom:grid_ch).',
-		expressionDescription: `An input channel number, 1 to ${model.inputOutputCounts.inputChannel} (CH 16 works too).`,
+		tooltip:
+			"Whose level: an input channel (in LR, a mix or an FX send), MASTER for the mix's own fader (a group's is its fader into LR), or for a matrix one of its sources (LR, a mix or a group). Pick from the list, type it (16, CH 16, MASTER, MIX 3), or flip the field to an expression, e.g. getVariable('custom', 'grid_fader_1_midi_channel').",
+		expressionDescription: `An input channel number 1 to ${model.inputOutputCounts.inputChannel} (CH 16 works too), MASTER, or for a matrix LR, MIX n or GRP n.`,
 	}
 }
 
@@ -83,10 +85,11 @@ export function gridInputChannelOption<Id extends string>(
 export function gridMixOption<Id extends string>(
 	id: Id,
 	instance: sqInstance,
-	mixesAndLR: DropdownChoice[],
+	model: Model,
 ): CompanionInputFieldDropdown<Id> {
-	const choices = mixesAndLR.map((choice): DropdownChoice => {
-		const name = choice.id === LR ? instance.lrName() : instance.mixName(Number(choice.id))
+	const choices = mixChoices(model).map((choice): DropdownChoice => {
+		const name =
+			choice.id === LR ? instance.lrName() : typeof choice.id === 'number' ? instance.mixName(choice.id) : undefined
 		return name === undefined ? choice : { id: choice.id, label: `${choice.label} - ${name}` }
 	})
 	return {
@@ -100,8 +103,8 @@ export function gridMixOption<Id extends string>(
 		// As for the channel: "lr", "Mix 3" and "Aux 3" typed or from a variable work too.
 		allowInvalidValues: true,
 		tooltip:
-			'Pick from the list, type LR or a mix number, or flip the field to an expression, e.g. $(custom:grid_mix).',
-		expressionDescription: `LR, or a mix number 1 to ${mixesAndLR.length - 1} (Mix 3 and Aux 3 work too).`,
+			"Where the level goes: LR, a mix, a group, an FX send or a matrix. Pick from the list, type it (LR, 3, Mix 3, GRP 2, FX 1, MTX 1), or flip the field to an expression, e.g. getVariable('custom', 'grid_fader_1_midi_mix').",
+		expressionDescription: `LR, a mix number 1 to ${model.inputOutputCounts.mix} (Mix 3 and Aux 3 work too), GRP n, FX n or MTX n.`,
 	}
 }
 
@@ -160,9 +163,11 @@ export function slotOrFields(
 const reportedBad = new Set<string>()
 
 /**
- * The level NRPN of an input channel in a mix or LR, from one-indexed option
- * values.  A bad channel or mix logs a warning once per bad combination (the
- * feedbacks run this many times a second) and gives null.
+ * The level NRPN of a channel in a mix: an input channel in LR, a mix or an FX
+ * send; a mix's master (the mix's own fader; a group's is its fader into LR);
+ * or a matrix source (LR, a mix or a group) in a matrix.  See targets.ts.  A
+ * bad channel or mix logs a warning once per bad combination (the feedbacks
+ * run this many times a second) and gives null.
  */
 export function gridLevelNRPN(
 	instance: sqInstance,
@@ -170,30 +175,22 @@ export function gridLevelNRPN(
 	channelOption: JsonValue | undefined,
 	mixOption: JsonValue | undefined,
 ): NRPN<'level'> | null {
-	const channelText = optionText(channelOption).replace(/^ch\s*/i, '')
-	const channel = channelText === '' ? NaN : Number(channelText)
+	const mix = parseMixRef(mixOption, model)
+	const channel = parseChannelRef(channelOption, model)
 	const counts = model.inputOutputCounts
-	const channelOk = Number.isInteger(channel) && 1 <= channel && channel <= counts.inputChannel
-
-	const mixText = optionText(mixOption).replace(/^(mix|aux)\s*/i, '')
-	const isLR = mixText.toUpperCase() === LR
-	const mix = mixText === '' ? NaN : Number(mixText)
-	const mixOk = isLR || (Number.isInteger(mix) && 1 <= mix && mix <= counts.mix)
-
-	if (!channelOk || !mixOk) {
-		const msg = `Input channel "${optionText(channelOption)}" / mix "${optionText(mixOption)}" isn't valid (channel: 1 to ${counts.inputChannel}; mix: LR or 1 to ${counts.mix}), so it was left alone`
+	const result =
+		mix === null || channel === null
+			? `Channel "${optionText(channelOption)}" / mix "${optionText(mixOption)}" isn't valid (channel: 1 to ${counts.inputChannel}, MASTER, or a matrix source; mix: LR, 1 to ${counts.mix}, GRP n, FX n or MTX n)`
+			: levelNRPNFor(model, channel, mix)
+	if (typeof result === 'string') {
+		const msg = `${result}, so it was left alone`
 		if (!reportedBad.has(msg)) {
 			reportedBad.add(msg)
 			instance.log('warn', msg)
 		}
 		return null
 	}
-
-	const source = zeroIndexedNumber(channel - 1)
-	if (isLR) {
-		return LevelNRPNCalculator.get(model, ['inputChannel', 'lr']).calculate(source, LRStrip)
-	}
-	return LevelNRPNCalculator.get(model, ['inputChannel', 'mix']).calculate(source, zeroIndexedNumber(mix - 1))
+	return result
 }
 
 /**
@@ -260,7 +257,7 @@ function pickupNumber<Id extends string>(
 export function gridLevelActions(
 	instance: sqInstance,
 	mixer: Mixer,
-	mixesAndLR: DropdownChoice[],
+	_mixesAndLR: DropdownChoice[],
 ): CompanionActionDefinitions<GridLevelActions> {
 	const model = mixer.model
 
@@ -275,7 +272,7 @@ export function gridLevelActions(
 					isVisibleExpression: onlyWithoutSlot(GridSlotChoiceOptionId),
 				},
 				{
-					...gridMixOption(LevelSetSinkOptionId, instance, mixesAndLR),
+					...gridMixOption(LevelSetSinkOptionId, instance, model),
 					isVisibleExpression: onlyWithoutSlot(GridSlotChoiceOptionId),
 				},
 				{
@@ -285,7 +282,7 @@ export function gridLevelActions(
 					default: '',
 					useVariables: true,
 					tooltip:
-						"The number to set. Usually a variable, e.g. $(custom:grid_fader_1_midi_value). If it isn't a number, it's ignored and logged. Not set by the Grid slot.",
+						"The number to set: a fader position 0-127, or a level in dB (see Value is). Usually the Grid fader's custom variable, read with an expression, e.g. getVariable('custom', 'grid_fader_1_midi_value'). If it isn't a number, it's ignored and logged. The Grid slot doesn't set this.",
 				},
 				{
 					type: 'dropdown',
@@ -297,6 +294,8 @@ export function gridLevelActions(
 						{ id: 'db', label: 'Level in dB (-inf, or -90 to +10)' },
 					],
 					disableAutoExpression: true,
+					tooltip:
+						"Fader position: 0-127 along the SQ's own fader (its audio taper), so a Grid fader and the desk fader line up. Level in dB: -inf, or -90 to +10.",
 				},
 				{
 					type: 'checkbox',
@@ -338,10 +337,11 @@ export function gridLevelActions(
 					DEFAULT_RELEASE_MS,
 					0,
 					60000,
-					`How long the desk has to stay outside the release band before it lets go. 0 = straight away. Default ${DEFAULT_RELEASE_MS}.`,
+					`How long the desk has to stay outside the release band before it lets go (so a quick nudge on the desk doesn't). 0 = straight away. Default ${DEFAULT_RELEASE_MS}.`,
 				),
+				...indentOptions('fader'),
 			],
-			callback: async ({ options }) => {
+			callback: async ({ options, controlId }) => {
 				const { channel, mix } = slotOrFields(
 					instance,
 					options[GridSlotChoiceOptionId],
@@ -364,15 +364,18 @@ export function gridLevelActions(
 					return
 				}
 
+				const key = levelKey(nrpn)
+				const pickup = pickupFor(instance)
+				pickup.setIndents(key, readIndents(options, instance.config))
 				const send = (to: Level) => {
 					mixer.absoluteFade(nrpn, 0, to)
+				}
+				const sendPosition = (position: number) => {
+					send(pickup.snap(key, position) ?? positionToLevel(position))
 				}
 
 				if (options[GridPickupOptionId] && valueType !== 'db') {
 					const incoming = Math.max(0, Math.min(127, Number(raw)))
-					const sendPosition = (position: number) => {
-						send(positionToLevel(position))
-					}
 					const settings = {
 						band: parseNumber(options[GridPickupBandOptionId], DEFAULT_BAND, 0, 64),
 						dwellMs: parseNumber(options[GridPickupDwellOptionId], DEFAULT_DWELL_MS, 0, 10000),
@@ -384,11 +387,16 @@ export function gridLevelActions(
 						),
 						releaseMs: parseNumber(options[GridPickupReleaseTimeOptionId], DEFAULT_RELEASE_MS, 0, 60000),
 					}
-					if (!pickupFor(instance).handle(levelKey(nrpn), incoming, settings, sendPosition)) {
-						return
+					if (pickup.handle(key, incoming, settings, sendPosition, controlId)) {
+						sendPosition(incoming)
 					}
+					return
 				}
 
+				if (valueType !== 'db') {
+					sendPosition(Math.max(0, Math.min(127, Number(raw))))
+					return
+				}
 				send(level)
 			},
 		},

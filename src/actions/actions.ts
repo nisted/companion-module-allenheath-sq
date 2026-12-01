@@ -3,6 +3,7 @@ import { assignActions } from './assign.js'
 import type { Choices } from '../choices.js'
 import { connectionActions } from './connection.js'
 import { gridLevelActions } from './grid-level.js'
+import { grid4Actions } from './grid4.js'
 import type { sqInstance } from '../instance.js'
 import { levelActions } from './level.js'
 import type { SQActions } from './manifest.js'
@@ -55,5 +56,6 @@ export function getActions(
 		...sceneActions(instance, mixer),
 		...connectionActions(instance),
 		...rebelActions(instance),
+		...grid4Actions(instance, mixer),
 	}
 }

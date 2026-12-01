@@ -4,6 +4,7 @@ import type { InputOutputType, Model } from './mixer/model.js'
 import { calculateMuteNRPN } from './mixer/nrpn/mute.js'
 import type { NRPN } from './mixer/nrpn/nrpn.js'
 import { LevelNRPNCalculator } from './mixer/nrpn/source-to-sink.js'
+import { indentDefaultValues } from './indents.js'
 import { DEFAULT_RELEASE_MS } from './pickup.js'
 import { LR, LRStrip, MuteOperation } from './types.js'
 import { zeroIndexedNumber } from './utils/indexed.js'
@@ -83,6 +84,7 @@ export class DeskRecorder {
 					pickupDwell: 1000,
 					pickupReleaseBand: 6,
 					pickupReleaseTime: DEFAULT_RELEASE_MS,
+					...indentDefaultValues('fader'),
 				},
 			},
 			`level:${nrpn}`,
