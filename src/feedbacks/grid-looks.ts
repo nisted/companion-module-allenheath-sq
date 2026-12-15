@@ -165,6 +165,29 @@ export function ledDefaultConfigFields(): SomeCompanionConfigField[] {
 	return fields
 }
 
+/**
+ * Upgrade: a connection made before grid.4 has never saved the default LED
+ * looks, so the connection page shows them blank (Companion shows a blank
+ * colour as black).  Fill every missing one with its built-in default; values
+ * already set are left alone.
+ */
+export function tryFillLedDefaultsInConfig(config: Record<string, unknown>): boolean {
+	let changed = false
+	for (const id of Object.keys(AllLooks) as DefaultLookId[]) {
+		const { defaults, extras } = AllLooks[id]
+		const prefix = configPrefix(id)
+		const custom = lookIds(prefix).custom
+		for (const [key, value] of Object.entries(lookDefaultValues(prefix, defaults, extras))) {
+			if (key === custom) continue
+			if (config[key] === undefined || config[key] === null || config[key] === '') {
+				config[key] = value
+				changed = true
+			}
+		}
+	}
+	return changed
+}
+
 /** The connection page's default look for a state */
 export function connectionLook(config: unknown, id: DefaultLookId): Look {
 	const { defaults, extras } = AllLooks[id]

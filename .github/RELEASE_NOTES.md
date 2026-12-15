@@ -1,6 +1,10 @@
 SQ Rebel: the official Allen & Heath SQ module 4.0.0-rc1, plus the Rebel additions. Pre-release.
 
-**Don't switch a connection on the official 4.0 module over to this one** (upgrade script order). Connections on 3.1.0, 3.1.1-grid.7, 4.0.0-rc1-grid.1, grid.2 or grid.3 are fine.
+**Don't switch a connection on the official 4.0 module over to this one** (upgrade script order). Connections on 3.1.0, 3.1.1-grid.7, 4.0.0-rc1-grid.1, grid.2, grid.3 or grid.4 are fine.
+
+New in 4.0.0-rc1-grid.5
+
+- **Fixed: blank default LED looks on the connection page.** A connection made before grid.4 had never saved them, so Companion showed every colour as black (the LEDs themselves used the built-in defaults). Upgrading now fills in each blank one with its default; anything already set is kept.
 
 New in 4.0.0-rc1-grid.4
 

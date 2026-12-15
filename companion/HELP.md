@@ -136,7 +136,11 @@ New in v.1.3.9
 
 Created by referring to all controls in the "SQ Midi Protocol Issue 3 - Firmware v. 1.5.0 or later" manual.
 
-Current version: 4.0.0-rc1-grid.4 (the official 4.0.0-rc1, plus the SQ Rebel additions below)
+Current version: 4.0.0-rc1-grid.5 (the official 4.0.0-rc1, plus the SQ Rebel additions below)
+
+New in 4.0.0-rc1-grid.5
+
+- **Fixed: blank default LED looks on the connection page**: a connection made before grid.4 showed every colour as black. Upgrading fills in each blank one with its built-in default; anything you'd already set is kept
 
 New in 4.0.0-rc1-grid.4
 

@@ -24,6 +24,7 @@ import {
 	ExpressionlessActionUpdater,
 	ExpressionlessFeedbackUpdater,
 } from './expressionless-updaters.js'
+import { tryFillLedDefaultsInConfig } from '../feedbacks/grid-looks.js'
 import { tryMakeMuteFeedbackItemOneIndexed, tryRemoveChannelFromMuteLRFeedback } from '../feedbacks/mute.js'
 import {
 	tryMoveGridActionChannelMixToText,
@@ -102,4 +103,8 @@ export const UpgradeScripts = [
 	// and grid.3 fader buttons' broken parseVariables() value fixed.
 	ActionUpdater(tryAddIndentsToLevelAction),
 	ActionUpdater(tryFixGrid3FaderValue),
+
+	// SQ Rebel 4.0.0-rc1-grid.5: connections made before grid.4 get the
+	// default LED looks filled in on the connection page (they showed blank).
+	ConfigUpdater((config) => tryFillLedDefaultsInConfig(config)),
 ] satisfies UpgradeScript[]
